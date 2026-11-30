@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130k';
+const APP_VER = '20261130l';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2894,7 +2894,11 @@ async function inlineImgs(container) {
   const cache = new Map(); let bad = 0;
   const conv = src => cache.get(src) || cache.set(src, new Promise(res => {
     const im = new Image(); im.crossOrigin = 'anonymous'; im.referrerPolicy = 'no-referrer';
-    im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); res(c.toDataURL('image/png')); } catch { res(null); } };
+    im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      // 거의 다 검은 그림 = 사진 등록 오류로 깨진 사진 (사용자) → 못 받은 사진처럼 제품명 + 코드로
+      const px = g.getImageData(0, 0, c.width, c.height).data; let n = 0, dark = 0; const step = Math.max(4, Math.floor(px.length / 4 / 4000)) * 4;
+      for (let k = 0; k < px.length; k += step) { n++; if (px[k + 3] > 200 && px[k] < 25 && px[k + 1] < 25 && px[k + 2] < 25) dark++; }
+      res(n && dark / n > 0.9 ? null : c.toDataURL('image/png')); } catch { res(null); } };
     im.onerror = () => res(null); setTimeout(() => res(null), 15000);
     im.src = src;
   })).get(src);
