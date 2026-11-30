@@ -164,8 +164,8 @@
       const els = [...doc.querySelectorAll('[data-item]')].filter(e => e.dataset.item && !drawn.has(String(e.dataset.item)) && !e.closest('#__pog_grab')).slice(0, 20)
         .map(e => { const cs = win.getComputedStyle(e); return { code: e.dataset.item, name: e.getAttribute('alt') || e.getAttribute('title') || '', id: e.id || '', tag: e.tagName.toLowerCase(), cls: String(e.className || '').slice(0, 80), display: cs.display, vis: cs.visibility, x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight }; });
       const html = doc.documentElement.outerHTML, codes = new Map();
-      for (const m of html.matchAll(/(^|[^\d\/])([12]\d{7})(?![\d\/])/g)) { const c = m[2]; if (drawn.has(c) || codes.has(c)) continue; const at = m.index; codes.set(c, html.slice(Math.max(0, at - 80), at + 90).replace(/\s+/g, ' ')); if (codes.size >= 20) break; }
-      if (els.length || codes.size) missing = { els, codes: [...codes].map(([code, near]) => ({ code, near })) };
+      for (const m of html.matchAll(/(^|[^\d\/])([12]\d{7})(?![\d\/])/g)) { const c = m[2]; if (drawn.has(c) || codes.has(c) || /^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(c)) continue; /* 날짜(20261130 등)는 뺌 (사용자) */ const at = m.index; codes.set(c, html.slice(Math.max(0, at - 80), at + 90).replace(/\s+/g, ' ')); if (codes.size >= 20) break; }
+      missing = { els, codes: [...codes].map(([code, near]) => ({ code, near })) };
     } catch (e) { missing = { err: String(e && e.message || e) }; }
     return { items, props, panels, board, src, missing };
   }
@@ -415,7 +415,7 @@
       $out.innerHTML = `<table><tr><th>팀</th><th>매대명</th><th>제품</th><th>선반</th><th>파이프</th><th></th></tr>${fixtures.map(f => {
         const mis = f.itemCount !== null && f.itemCount !== f.items.length;
         const nd = needF(f);
-        return `<tr${nd ? ' class="need"' : ''}><td>${esc(f.teamName)}</td><td>${esc(f.mdName)}</td><td>${f.items.length}${mis ? ` <span class="w">(목록 ${f.itemCount})</span>` : ''}</td><td>${f.shelfCount ?? ''}</td><td>${f.pipeCount ?? ''}</td><td class="w">${nd ? '<span class="need-tag">다시 읽기 필요</span> ' : ''}${esc(f.error)}${nd && f.missing && !f.missing.err ? `<div class="miss">그림에 없는 제품 후보: ${[...(f.missing.els || []).map(e => e.code + (e.name ? ' ' + e.name : '') + ` (${e.display === 'none' || e.vis === 'hidden' ? '숨김' : '위치 ' + e.x + ',' + e.y})`), ...(f.missing.codes || []).filter(c => !(f.missing.els || []).some(e => e.code === c.code)).map(c => c.code)].map(esc).join(', ')}</div>` : ''}</td></tr>`;
+        return `<tr${nd ? ' class="need"' : ''}><td>${esc(f.teamName)}</td><td>${esc(f.mdName)}</td><td>${f.items.length}${mis ? ` <span class="w">(목록 ${f.itemCount})</span>` : ''}</td><td>${f.shelfCount ?? ''}</td><td>${f.pipeCount ?? ''}</td><td class="w">${nd ? '<span class="need-tag">다시 읽기 필요</span> ' : ''}${esc(f.error)}${nd && f.missing && !f.missing.err && !(f.missing.els || []).length && !(f.missing.codes || []).length ? '<div class="miss">매대 화면 안에서 그림에 없는 제품 코드를 못 찾았어요 (POG 사이트 목록 숫자만 다름)</div>' : ''}${nd && f.missing && !f.missing.err && ((f.missing.els || []).length || (f.missing.codes || []).length) ? `<div class="miss">그림에 없는 제품 후보: ${[...(f.missing.els || []).map(e => e.code + (e.name ? ' ' + e.name : '') + ` (${e.display === 'none' || e.vis === 'hidden' ? '숨김' : '위치 ' + e.x + ',' + e.y})`), ...(f.missing.codes || []).filter(c => !(f.missing.els || []).some(e => e.code === c.code)).map(c => c.code)].map(esc).join(', ')}</div>` : ''}</td></tr>`;
       }).join('')}</table><textarea readonly></textarea>`;
       const ta = $out.querySelector('textarea'); ta.value = json;
       const acts = [['복사하기', 'p', async e => {
