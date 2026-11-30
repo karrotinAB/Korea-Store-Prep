@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130i';
+const APP_VER = '20261130j';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2464,7 +2464,7 @@ function deleteBlock(pogId, fx, b) {
   toast(`묶음(제품 ${ids.size}개)을 지웠어요 · Ctrl+Z로 되돌릴 수 있어요`);
 }
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+  if (e.key !== 'Delete') return; // Backspace는 안 씀 (사용자)
   if (state.view !== 'pog-make' || !state.edEditable || e.ctrlKey || e.metaKey || e.altKey) return;
   const a = document.activeElement;
   if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
