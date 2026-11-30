@@ -24,6 +24,7 @@
 #__pog_grab td,#__pog_grab th{border-bottom:1px solid #eee;padding:3px 6px;text-align:left}
 #__pog_grab .w{color:#c0392b}
 #__pog_grab tr.need td{background:#fdecea}
+#__pog_grab .miss{color:#7a1a10;font-size:11px;margin-top:2px;white-space:normal}
 #__pog_grab .need-tag{display:inline-block;background:#c0392b;color:#fff;border-radius:4px;padding:0 5px;font-size:11px;font-weight:700;white-space:nowrap}
 #__pog_grab .teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-top:10px}
 #__pog_grab .teams label{display:flex;gap:6px;align-items:center;border:1px solid #ddd;border-radius:8px;padding:7px 9px;cursor:pointer}
@@ -155,7 +156,18 @@
       else { const big = look.bg.filter(b => !/^url\(.*\/goods\//.test(b.img) && b.w * b.h >= 4000).sort((a, b) => b.w * b.h - a.w * a.h)[0]; if (big) board = { img: big.img, size: big.size, pos: big.pos, rep: big.rep, x: big.x, y: big.y, w: big.w, h: big.h, from: big.tag + (big.cls ? '.' + big.cls : '') + big.ps }; }
     }
     const src = { mdtype: gv('gv-mdtype'), mdcnt, bays, bodies, memos, look };
-    return { items, props, panels, board, src };
+    // 그림에 안 그려진 제품 찾기 (사용자: 목록 ITEM 수보다 1개 적은 이유를 짐작 말고 찾기)
+    // ① 제품 코드(data-item)가 붙은 요소 중 우리가 읽은 제품 칸(obj숫자)이 아닌 것 ② 화면 HTML·스크립트 안의 8자리 제품코드 중 그림에 없는 것
+    let missing = null;
+    try {
+      const drawn = new Set(items.map(i => String(i.code)));
+      const els = [...doc.querySelectorAll('[data-item]')].filter(e => e.dataset.item && !drawn.has(String(e.dataset.item)) && !e.closest('#__pog_grab')).slice(0, 20)
+        .map(e => { const cs = win.getComputedStyle(e); return { code: e.dataset.item, name: e.getAttribute('alt') || e.getAttribute('title') || '', id: e.id || '', tag: e.tagName.toLowerCase(), cls: String(e.className || '').slice(0, 80), display: cs.display, vis: cs.visibility, x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight }; });
+      const html = doc.documentElement.outerHTML, codes = new Map();
+      for (const m of html.matchAll(/(^|[^\d\/])([12]\d{7})(?![\d\/])/g)) { const c = m[2]; if (drawn.has(c) || codes.has(c)) continue; const at = m.index; codes.set(c, html.slice(Math.max(0, at - 80), at + 90).replace(/\s+/g, ' ')); if (codes.size >= 20) break; }
+      if (els.length || codes.size) missing = { els, codes: [...codes].map(([code, near]) => ({ code, near })) };
+    } catch (e) { missing = { err: String(e && e.message || e) }; }
+    return { items, props, panels, board, src, missing };
   }
 
   /* 숨은 창으로 매대 보기 화면을 열어 다 그려질 때까지 기다린 뒤 읽기.
@@ -387,7 +399,7 @@
         shelfCount: t.shelfCount ?? d.props.filter(p => p.opt !== 'Y' && /선반/.test(p.kind)).length,
         pipeCount: t.pipeCount ?? d.props.filter(p => p.opt === 'Y' || /파이프/.test(p.kind)).length,
         itemCount: t.itemCount ?? d.items.length,
-        items: d.items, props: d.props, panels: d.panels || [], board: d.board || null, src: d.src || null, error: d.error || '',
+        items: d.items, props: d.props, panels: d.panels || [], board: d.board || null, src: d.src || null, error: d.error || '', missing: d.missing || null,
       };
     });
     const show = () => {
@@ -403,7 +415,7 @@
       $out.innerHTML = `<table><tr><th>팀</th><th>매대명</th><th>제품</th><th>선반</th><th>파이프</th><th></th></tr>${fixtures.map(f => {
         const mis = f.itemCount !== null && f.itemCount !== f.items.length;
         const nd = needF(f);
-        return `<tr${nd ? ' class="need"' : ''}><td>${esc(f.teamName)}</td><td>${esc(f.mdName)}</td><td>${f.items.length}${mis ? ` <span class="w">(목록 ${f.itemCount})</span>` : ''}</td><td>${f.shelfCount ?? ''}</td><td>${f.pipeCount ?? ''}</td><td class="w">${nd ? '<span class="need-tag">다시 읽기 필요</span> ' : ''}${esc(f.error)}</td></tr>`;
+        return `<tr${nd ? ' class="need"' : ''}><td>${esc(f.teamName)}</td><td>${esc(f.mdName)}</td><td>${f.items.length}${mis ? ` <span class="w">(목록 ${f.itemCount})</span>` : ''}</td><td>${f.shelfCount ?? ''}</td><td>${f.pipeCount ?? ''}</td><td class="w">${nd ? '<span class="need-tag">다시 읽기 필요</span> ' : ''}${esc(f.error)}${nd && f.missing && !f.missing.err ? `<div class="miss">그림에 없는 제품 후보: ${[...(f.missing.els || []).map(e => e.code + (e.name ? ' ' + e.name : '') + ` (${e.display === 'none' || e.vis === 'hidden' ? '숨김' : '위치 ' + e.x + ',' + e.y})`), ...(f.missing.codes || []).filter(c => !(f.missing.els || []).some(e => e.code === c.code)).map(c => c.code)].map(esc).join(', ')}</div>` : ''}</td></tr>`;
       }).join('')}</table><textarea readonly></textarea>`;
       const ta = $out.querySelector('textarea'); ta.value = json;
       const acts = [['복사하기', 'p', async e => {
