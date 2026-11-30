@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130g';
+const APP_VER = '20261130h';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1197,7 +1197,11 @@ function spRows(fx) {
   const raw = spRowsRaw(fx);
   if (fx.kind === 'free' || fx.spManual || JSON.stringify(raw) !== JSON.stringify(autoSp(fx.shelfCount, fx.pipeCount))) return raw; // 직접 고친(지운) 칸은 그대로 (사용자: 마지막 줄을 지우면 다시 채워졌음)
   const ps = fx.props || [], sh = ps.filter(isShelf).length; if (!sh) return raw;
-  return autoSp(Math.max(0, sh - 1), ps.some(isPipe) ? ps.filter(isPipe).length : (fx.pipeCount || 0));
+  const rows = autoSp(Math.max(0, sh - 1), ps.some(isPipe) ? ps.filter(isPipe).length : (fx.pipeCount || 0));
+  // 그림 위쪽부터 같은 순서로 (사용자: 그림은 파이프 → 선반인데 칸은 늘 선반이 위였음)
+  const top = fn => Math.min(...ps.filter(fn).map(p => Number(p.y) || 0));
+  if (rows.length === 2 && ps.some(isPipe) && top(isPipe) < top(isShelf)) rows.reverse();
+  return rows;
 }
 function spRowsRaw(fx) {
   if (Array.isArray(fx.sp)) return structuredClone(fx.sp);
