@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130a';
+const APP_VER = '20261130b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2084,7 +2084,7 @@ function splitSection(pog, fx, block) {
       h('button', { class: 'btn small ghost', onclick: () => endCrop(fx.id) }, '취소'))
       : sel ? h('div', { class: 'se-btns' }, h('button', { class: 'btn small', onclick: () => startCrop(fx, sel.id) }, sel.cut ? '⬚ 이 매대 자르기 고치기' : '⬚ 이 매대만 자르기'),
         sel.cut ? h('button', { class: 'btn small ghost', onclick: () => clearCrop(pog.id, fx, sel.id) }, '자르기 없애기') : null) : null,
-    sel ? h('div', { class: 'se-btns' }, btn('✂ 잘라내기 (Ctrl+X)', () => cutBlock(pog.id, fx, sel)), btn('제자리로', () => saveGroup(pog.id, fx, sel.id, { dx: 0, dy: 0 }), 'ghost'),
+    sel ? h('div', { class: 'se-btns' }, btn('✂ 잘라내기 (Ctrl+X)', () => cutBlock(pog.id, fx, sel)), btn('📄 복사 (Ctrl+C)', () => copyBlock(pog.id, fx, sel)), btn('제자리로', () => saveGroup(pog.id, fx, sel.id, { dx: 0, dy: 0 }), 'ghost'),
       btn('원래 크기', () => saveGroup(pog.id, fx, sel.id, { s: 1, sx: 1, sy: 1 }), 'ghost'),
       btn('묶음 풀기', () => saveBlocks(pog.id, fx, bl.filter(b => b.id !== sel.id), sel), 'ghost')) : null);
 }
@@ -2413,18 +2413,34 @@ function cutBlock(pogId, fx, b) {
   toast(`묶음(제품 ${state.clip.n}개)을 잘라냈어요. 옮길 페이지를 보고 Ctrl+V (또는 오른쪽 '여기에 붙여넣기')`);
   renderSidePanel();
 }
+// 묶음 복사 (사용자: 매대 나누기한 그림도 복사+붙여넣기). 원래 묶음은 그대로 두고, 지금 모양(옮긴 자리·크기·자른 모양·앞뒤 순서)을 기억
+function copyBlock(pogId, fx, b) {
+  const ids = new Set((b.items || []).map(String)), pids = new Set((b.props || []).map(String)), F = withBlocks(fx), strip = ({ _b, ...o }) => o;
+  const tI = F.items.filter(o => ids.has(String(o.id))).map(strip), tP = F.props.filter(o => pids.has(String(o.id))).map(strip);
+  if (!tI.length && !tP.length) return;
+  const z = Object.fromEntries(Object.entries(fx.itemZ || {}).filter(([k]) => ids.has(k)));
+  state.lastClip = 'block';
+  state.clip = { copy: true, pogId, from: fx.id, n: tI.length, snap: structuredClone({ tI, tP, z, cut: b.cut || null }) };
+  toast(`묶음(제품 ${tI.length}개)을 복사했어요. 붙일 페이지(같은 페이지·다른 POG도 돼요)를 보고 Ctrl+V — 여러 번 붙일 수 있어요`);
+  renderSidePanel();
+}
 function pasteBlock(pogId, to) {
-  const c = state.clip; if (!c || c.pogId !== pogId) return;
-  const from = state.fixtures.get(c.from), b = (from?.blocks || []).find(x => x.id === c.bid);
-  if (!from || !b) { state.clip = null; toast('잘라낸 묶음을 찾지 못했어요'); renderSidePanel(); return; }
-  if (to.id === from.id) { toast('다른 페이지에서 붙여넣어 주세요'); return; }
+  const c = state.clip; if (!c || (!c.copy && c.pogId !== pogId)) return;
   if (to.merged?.length) { toast('매대를 붙인 페이지에는 붙여넣을 수 없어요'); return; } // 빈 페이지에도 붙일 수 있음 (사용자)
-  const ids = new Set((b.items || []).map(String)), pids = new Set((b.props || []).map(String));
-  const mvI = (from.items || []).filter(o => ids.has(String(o.id))), mvP = (from.props || []).filter(o => pids.has(String(o.id)));
-  if (!mvI.length && !mvP.length) { state.clip = null; return; }
+  let from = null, b = null, ids, pids, tI, tP, zSrc;
+  if (c.copy) { ({ tI, tP } = structuredClone(c.snap)); zSrc = c.snap.z || {}; ids = new Set(tI.map(o => String(o.id))); pids = new Set(tP.map(o => String(o.id))); }
+  else {
+    from = state.fixtures.get(c.from); b = (from?.blocks || []).find(x => x.id === c.bid);
+    if (!from || !b) { state.clip = null; toast('잘라낸 묶음을 찾지 못했어요'); renderSidePanel(); return; }
+    if (to.id === from.id) { toast('다른 페이지에서 붙여넣어 주세요'); return; }
+    ids = new Set((b.items || []).map(String)); pids = new Set((b.props || []).map(String));
+    const mvI = (from.items || []).filter(o => ids.has(String(o.id))), mvP = (from.props || []).filter(o => pids.has(String(o.id)));
+    if (!mvI.length && !mvP.length) { state.clip = null; return; }
+    const F = withBlocks(from), strip = ({ _b, ...o }) => o;
+    tI = F.items.filter(o => ids.has(String(o.id))).map(strip); tP = F.props.filter(o => pids.has(String(o.id))).map(strip); // 옮긴 자리·크기 반영
+    zSrc = from.itemZ || {};
+  }
   // 붙일 자리: 붙일 페이지 매대 틀 안 오른쪽 끝에 맞춰서 (화면 안에 보여야 끌어서 옮길 수 있음 · 사용자). 높이는 틀 안으로
-  const F = withBlocks(from), strip = ({ _b, ...o }) => o;
-  const tI = F.items.filter(o => ids.has(String(o.id))).map(strip), tP = F.props.filter(o => pids.has(String(o.id))).map(strip); // 옮긴 자리·크기 반영
   // 매대 자르기를 한 페이지는 보이는 네모(cut) 안에 붙임 — 밖에 붙으면 잘려서 안 보였음 (사용자: 이 페이지만 붙여넣기가 안 됨)
   const fr = to.cut || to.frame || cvBox(to), mv = [...tI, ...tP];
   const left = Math.min(...mv.map(o => o.x)), bw = Math.max(...mv.map(o => o.x + o.w)) - left, top = Math.min(...mv.map(o => o.y));
@@ -2435,16 +2451,27 @@ function pasteBlock(pogId, to) {
     const pd = to.cut ? 0 : 16, W = isCounter(to) ? CANVAS_W + 208 : to.infoH ? CANVAS_HW : CANVAS_W, H = to.infoH ? CANVAS_HH : CANVAS_H, bw0 = fr.x1 - fr.x0 + pd, bh0 = fr.y1 - fr.y0 + pd, sc = Math.min(W / bw0, H / bh0);
     outside = (W - bw0 * sc) / 2 / sc >= bw + 14;
   }
-  const shift = fr ? (outside ? fr.x1 + 10 : Math.max(fr.x0, fr.x1 - bw)) - left : -left;
+  const shift = fr ? (outside ? fr.x1 + 10 : Math.max(fr.x0, fr.x1 - bw)) - left + (c.copy && to.id === c.from ? 12 : 0) : -left;
   const vshift = fr ? Math.min(Math.max(top, fr.y0), Math.max(fr.y0, fr.y1 - 30)) - top : 0;
   const used = new Set([...(to.items || []), ...(to.props || [])].map(o => String(o.id)));
   const uid = id => { let s = String(id), k = 1; while (used.has(s)) s = `${id}~${k++}`; used.add(s); return s; };
   const nI = tI.map(o => ({ ...o, id: uid(o.id), x: o.x + shift, y: o.y + vshift }));
   const nP = tP.map(o => ({ ...o, id: uid(o.id), x: o.x + shift, y: o.y + vshift }));
-  const nb = { id: blkId(), items: nI.map(o => o.id), props: nP.map(o => o.id), dx: 0, dy: 0, pasted: true }; // pasted = 다시 가져오기에서도 남김
-  const zFrom = { ...(from.itemZ || {}) }, zTo = { ...(to.itemZ || {}) };
+  const cutKeep = c.copy ? c.snap.cut : b?.cut; // 자른 모양도 같이 (묶음 범위 비율이라 그대로 맞음)
+  const nb = { id: blkId(), items: nI.map(o => o.id), props: nP.map(o => o.id), dx: 0, dy: 0, pasted: true, ...(cutKeep ? { cut: cutKeep } : {}) }; // pasted = 다시 가져오기에서도 남김
+  const zFrom = { ...zSrc }, zTo = { ...(to.itemZ || {}) };
   tI.forEach((o, i) => { if (zFrom[o.id] != null) { zTo[nI[i].id] = zFrom[o.id]; delete zFrom[o.id]; } });
   const ug = undoGroup();
+  if (c.copy) { // 복사: 원래 것은 그대로, 붙일 페이지에만 더함
+    jjSave(pogId, to, ug);
+    const toFrame = to.frame || cvBox(to) || cvBox({ items: nI, props: nP });
+    saveFx(pogId, to.id, 'items', [...(to.items || []), ...nI], ug); saveFx(pogId, to.id, 'props', [...(to.props || []), ...nP], ug);
+    saveFx(pogId, to.id, 'frame', toFrame, ug); saveFx(pogId, to.id, 'blocks', [...(to.blocks || []), nb], ug); saveFx(pogId, to.id, 'itemZ', zTo, ug);
+    Object.assign(to, { items: [...(to.items || []), ...nI], props: [...(to.props || []), ...nP], blocks: [...(to.blocks || []), nb], itemZ: zTo, frame: toFrame });
+    rebuildPage(to.id, nb.id); renderSidePanel();
+    toast(`'${displayName(to)}'에 복사해 붙였어요. ✥를 끌어 자리를 맞추세요 (Ctrl+Z로 되돌릴 수 있어요 · 또 붙이려면 Ctrl+V)`);
+    return;
+  }
   jjSave(pogId, from, ug); jjSave(pogId, to, ug);
   const fI = (from.items || []).filter(o => !ids.has(String(o.id))), fP = (from.props || []).filter(o => !pids.has(String(o.id)));
   const fB = (from.blocks || []).filter(x => x.id !== b.id);
@@ -2467,7 +2494,9 @@ document.addEventListener('keydown', e => {
   if ($('#modal-root')?.children.length) return;
   const pog = state.currentPog, fx = state.fixtures.get(state.edActive), block = state.pageEls.get(state.edActive);
   if (!pog || !fx) return;
-  if (k === 'c') { const nb = noteSaveBlock && noteSaveBlock.isConnected && selIds(noteSaveBlock).length ? noteSaveBlock : null; if (!nb) return; e.preventDefault(); copyNotes(nb); return; } // 메모 복사
+  if (k === 'c') { const nb = noteSaveBlock && noteSaveBlock.isConnected && selIds(noteSaveBlock).length ? noteSaveBlock : null;
+    if (nb) { e.preventDefault(); copyNotes(nb); return; } // 메모 복사
+    const b = block?._selBlock && (fx.blocks || []).find(x => x.id === block._selBlock); if (!b) return; e.preventDefault(); copyBlock(pog.id, fx, b); return; } // 묶음 복사
   if (k === 'x') { const b = block?._selBlock && (fx.blocks || []).find(x => x.id === block._selBlock); if (!b) return; e.preventDefault(); state.lastClip = 'block'; cutBlock(pog.id, fx, b); }
   else if (state.lastClip === 'notes' && state.noteClip?.length && block) { e.preventDefault(); pasteNotes(block); } // 메모 붙여넣기 (지금 보고 있는 페이지에)
   else if (state.clip) { e.preventDefault(); pasteBlock(pog.id, fx); }
@@ -2590,8 +2619,8 @@ function renderSidePanel() {
       nodes.push(splitSection(pog, fx, block));
       if ((fx.items || []).length || (fx.props || []).length || (fx.panels || []).length) nodes.push(cropSection(pog, fx, block));
     }
-    if (ed && !fx.merged?.length && state.clip && state.clip.pogId === pog.id && state.clip.from !== fx.id)
-      nodes.push(sec('붙여넣기', h('p', { class: 'se-help' }, free ? `잘라낸 묶음(제품 ${state.clip.n}개)을 이 빈 페이지에 매대로 붙여요.` : `잘라낸 묶음(제품 ${state.clip.n}개)을 이 페이지 오른쪽에 붙여요.`), h('div', { class: 'se-btns' }, btn('📋 여기에 붙여넣기 (Ctrl+V)', () => pasteBlock(pog.id, fx)), btn('잘라내기 취소', () => { state.clip = null; renderSidePanel(); }, 'ghost'))));
+    if (ed && !fx.merged?.length && state.clip && (state.clip.copy || (state.clip.pogId === pog.id && state.clip.from !== fx.id)))
+      nodes.push(sec('붙여넣기', h('p', { class: 'se-help' }, free ? `${state.clip.copy ? '복사한' : '잘라낸'} 묶음(제품 ${state.clip.n}개)을 이 빈 페이지에 매대로 붙여요.` : `${state.clip.copy ? '복사한' : '잘라낸'} 묶음(제품 ${state.clip.n}개)을 이 페이지 오른쪽에 붙여요.`), h('div', { class: 'se-btns' }, btn('📋 여기에 붙여넣기 (Ctrl+V)', () => pasteBlock(pog.id, fx)), btn(state.clip.copy ? '복사 취소' : '잘라내기 취소', () => { state.clip = null; renderSidePanel(); }, 'ghost'))));
     if (!free) { // 팀별 담당자 (머리줄 오른쪽): 자동 = 매대명·품목군과 비슷한 담당파트
       const team = fx._cat ?? fx.teamName, pm = pageMgrs(fx, team), people = [...new Set(pm.rs.map(r => r[2]).filter(Boolean))];
       const sel = h('select', { class: 'se-input', disabled: !ed },
