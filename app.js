@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130b';
+const APP_VER = '20261130c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -150,8 +150,8 @@ const fmtDate = ts => {
 // POG 원본 이름. 칸이 여러 개인 매대는 '(1/2)'처럼 몇 번째 칸인지 붙임
 const origName = fx => (fx.mdName || '') + (fx.bayCount > 1 ? ` (${fx.bayNo}/${fx.bayCount})` : '');
 // 카운터 매대 (사용자: 매대명에 '카운터'가 있으면 집기 입력 칸을 없앰 → 그림이 페이지 폭에 꽉, 고리·집기 수량 엑셀에서도 뺌)
-// 줄줄 매대도 같음 (사용자): 매대 타입이 '줄줄'(직접 넣었거나 POG 사이트 매대 종류 C로 자동)이면 집기 칸 없음
-const isCounter = fx => fx.kind !== 'free' && (/카운터/.test(String(fx.headerName || fx.mdName || '')) || /줄줄/.test(String(fx.fixtureType || '')));
+// → 바뀜 (사용자): 카운터·줄줄 자동 대신, 페이지마다 오른쪽 패널 '집기 칸 없애기' 버튼으로 (fx.noInfo)
+const isCounter = fx => fx.kind !== 'free' && !!fx.noInfo;
 const displayName = fx => fx.kind === 'free' ? (fx.headerName || '추가 페이지') : (fx.headerName || origName(fx));
 const LABELS_KO = { type: '매대 타입', hook: '고리타입/갯수', sp: '선반/파이프여부', other: '이외집기(8코드포함)', mgr: 'POG 담당자', team: 'POG 팀' }; // 페이지 고정 문구
 const glossaryOf = cat => state.glossary.filter(g => g.cat === cat).sort((a, b) => (a.ko || '').localeCompare(b.ko || '', 'ko'));
@@ -384,7 +384,7 @@ const savePog = (pogId, f, v) => { track(pogId, '__pog', [f], `__pog|${f}`); que
    같은 칸을 계속 고치면 4초 동안 모아서 한 줄 (처음 값 → 마지막 값). 같으면 안 남김 */
 const LOG_F = {
   headerName: '매대명', fixtureType: '매대 타입', hookType: '고리타입', hookCount: '고리 갯수', sp: '선반/파이프', shelfPipe: '선반/파이프',
-  extras: '이외집기', otherFixtures: '기타 메모', manager: '담당자', notes: '메모 상자', itemZ: '제품 앞뒤', order: '페이지 순서', merged: '매대 붙이기',
+  extras: '이외집기', otherFixtures: '기타 메모', noInfo: '집기 칸 없애기', manager: '담당자', notes: '메모 상자', itemZ: '제품 앞뒤', order: '페이지 순서', merged: '매대 붙이기',
   mergedInto: '붙인 곳', drawingRef: '도면 매대 연결', items: '제품', props: '집기', coverTitle: '표지 제목', hooks: '고리타입/갯수', cat: '카테고리',
   memo: '메모', crop: '저장 구역', tr: '번역', groups: '매대명 묶음', outsideItems: '매대 밖 제품', area: '평수',
   blocks: '매대 나누기 묶음', cut: '매대 자르기', base: '원래 매대 위치·크기', info: '집기 정보 칸', mdName: 'POG 사이트 매대', teamName: '카테고리(팀명)',
@@ -2604,7 +2604,12 @@ function renderSidePanel() {
     if (ed && free) nodes.push(sec('집기 정보', h('p', { class: 'se-help' }, fx.info ? '오른쪽에 매대 타입·고리·선반/파이프·이외집기 칸이 있어요.' : '매대 페이지처럼 오른쪽에 매대 타입·고리·선반/파이프·이외집기 칸을 넣어요.'),
       h('div', { class: 'se-btns' }, fx.info ? btn('집기 정보 빼기', () => { if (confirm('집기 정보 칸을 뺄까요? (입력한 값은 남아 있어서 다시 넣으면 보여요)')) saveFx(pog.id, fx.id, 'info', false); }, 'ghost')
         : btn('🧾 집기 정보 추가하기', () => saveFx(pog.id, fx.id, 'info', true)))));
-    if (ed && (!free || fx.info)) { // 집기 칸 위치: 세로(오른쪽) / 가로(위) (사용자)
+    if (ed && !free) { // 집기 칸 없애기 (사용자: 카운터·줄줄 매대 등) — 입력한 값은 남아서 다시 보이게 하면 그대로
+      const setNo = v => { saveFx(pog.id, fx.id, 'noInfo', v); fx.noInfo = v; rebuildPage(fx.id); renderSidePanel(); };
+      nodes.push(sec('집기 칸', h('p', { class: 'se-help' }, fx.noInfo ? '이 페이지는 집기 칸이 없어요 (그림이 넓게, 선반·고리·집기 수량 엑셀에서 빠져요). 제품리스트에는 그대로 들어가요.' : '카운터·줄줄 매대처럼 집기 입력이 필요 없는 페이지는 집기 칸을 없앨 수 있어요. 이 페이지만 바뀌어요.'),
+        h('div', { class: 'se-btns' }, fx.noInfo ? btn('🧾 집기 칸 다시 보이기', () => setNo(false)) : btn('🗑 집기 칸 없애기', () => setNo(true), 'ghost'))));
+    }
+    if (ed && (!free || fx.info) && !fx.noInfo) { // 집기 칸 위치: 세로(오른쪽) / 가로(위) (사용자)
       const setH = v => { if (!!fx.infoH === v) return; saveFx(pog.id, fx.id, 'infoH', v); fx.infoH = v; rebuildPage(fx.id); renderSidePanel(); };
       nodes.push(sec('집기 칸 위치', h('p', { class: 'se-help' }, '매대 타입·고리·선반/파이프·이외집기 칸을 그림 오른쪽(세로) 또는 그림 위(가로)에 놓아요. 이 페이지만 바뀌어요.'),
         h('div', { class: 'se-btns' }, btn('↕ 세로 (오른쪽)', () => setH(false), fx.infoH ? 'ghost' : ''), btn('↔ 가로 (위)', () => setH(true), fx.infoH ? '' : 'ghost'),
