@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130h';
+const APP_VER = '20261130i';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2129,7 +2129,7 @@ function splitSection(pog, fx, block) {
         sel.cut ? h('button', { class: 'btn small ghost', onclick: () => clearCrop(pog.id, fx, sel.id) }, '자르기 없애기') : null) : null,
     sel ? h('div', { class: 'se-btns' }, btn('✂ 잘라내기 (Ctrl+X)', () => cutBlock(pog.id, fx, sel)), btn('📄 복사 (Ctrl+C)', () => copyBlock(pog.id, fx, sel)), btn('제자리로', () => saveGroup(pog.id, fx, sel.id, { dx: 0, dy: 0 }), 'ghost'),
       btn('원래 크기', () => saveGroup(pog.id, fx, sel.id, { s: 1, sx: 1, sy: 1 }), 'ghost'),
-      btn('묶음 풀기', () => saveBlocks(pog.id, fx, bl.filter(b => b.id !== sel.id), sel), 'ghost')) : null);
+      btn('묶음 풀기', () => saveBlocks(pog.id, fx, bl.filter(b => b.id !== sel.id), sel), 'ghost'), btn('🗑 삭제 (Delete)', () => deleteBlock(pog.id, fx, sel), 'ghost danger')) : null);
 }
 // 가로 %·세로 % 숫자로 맞추기 (사용자: 가로·세로 각각 크기 조절)
 function sizeInputs(pog, fx, bid, g) {
@@ -2450,6 +2450,30 @@ function dragBlock(e, block, bid, toggle = true) { // toggle = ✥를 다시 누
 }
 function paintBlockSel(block) { block.querySelectorAll('.cv-blk').forEach(el => el.classList.toggle('on', el.dataset.b === block._selBlock)); }
 // 잘라내기 → 다른 페이지에서 붙여넣기 (붙여넣을 때 실제로 옮김)
+// 묶음 지우기 (사용자: 붙여넣은 포맥스 그림도 메모처럼 Delete 키로). 묶음과 그 안 제품·집기를 이 페이지에서 뺌. Ctrl+Z로 되돌림
+function deleteBlock(pogId, fx, b) {
+  if (!b.pasted && !confirm('이 묶음은 붙여넣은 매대가 아니라 이 POG 원래 제품이에요. 묶음 안 제품까지 이 페이지에서 지울까요?\n(Ctrl+Z로 되돌릴 수 있어요)')) return;
+  const ids = new Set((b.items || []).map(String)), pids = new Set((b.props || []).map(String));
+  const fI = (fx.items || []).filter(o => !ids.has(String(o.id))), fP = (fx.props || []).filter(o => !pids.has(String(o.id)));
+  const fB = (fx.blocks || []).filter(x => x.id !== b.id), z = Object.fromEntries(Object.entries(fx.itemZ || {}).filter(([k]) => !ids.has(k)));
+  const ug = undoGroup();
+  saveFx(pogId, fx.id, 'items', fI, ug); saveFx(pogId, fx.id, 'props', fP, ug); saveFx(pogId, fx.id, 'blocks', fB, ug); saveFx(pogId, fx.id, 'itemZ', z, ug);
+  Object.assign(fx, { items: fI, props: fP, blocks: fB, itemZ: z });
+  if (state.clip && !state.clip.copy && state.clip.from === fx.id && state.clip.bid === b.id) state.clip = null;
+  rebuildPage(fx.id, null); renderSidePanel();
+  toast(`묶음(제품 ${ids.size}개)을 지웠어요 · Ctrl+Z로 되돌릴 수 있어요`);
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+  if (state.view !== 'pog-make' || !state.edEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+  const a = document.activeElement;
+  if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+  if ($('#modal-root')?.children.length || state.crop) return;
+  if (noteSaveBlock && noteSaveBlock._sel && noteSaveBlock.isConnected) return; // 메모를 골랐으면 메모 지우기
+  const pog = state.currentPog, fx = state.fixtures.get(state.edActive), block = state.pageEls.get(state.edActive);
+  const b = pog && fx && block?._selBlock && (fx.blocks || []).find(x => x.id === block._selBlock); if (!b) return;
+  e.preventDefault(); deleteBlock(pog.id, fx, b);
+});
 function cutBlock(pogId, fx, b) {
   state.lastClip = 'block'; // Ctrl+V = 매대 묶음 붙여넣기 (메모 복사보다 나중이면)
   state.clip = { pogId, from: fx.id, bid: b.id, n: (b.items || []).length };
