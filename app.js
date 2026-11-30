@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130d';
+const APP_VER = '20261130e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2686,6 +2686,22 @@ function renderSidePanel() {
   }
   if (!ed) nodes.push(h('p', { class: 'se-help' }, pog.status === 'final' ? '최종 POG라 잠겨 있어요.' : '보기 전용이에요.'));
   box.replaceChildren(...nodes);
+  foldSecs(box, id);
+}
+/* 오른쪽 패널 접기 (사용자: 글이 너무 많음) — 제목(굵은 글씨)을 누르면 아래 내용이 펼쳐짐. 펼친 것은 이 컴퓨터에 기억.
+   지금 쓰는 중인 것은 저절로 펼침: 붙여넣기·선택한 제품, 묶음을 골랐을 때 '매대 나누기', 자르는 중 '매대 자르기', 메모를 골랐을 때 '메모 넣기' */
+const seOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('seOpen') || '[]')); } catch { return new Set(); } })();
+function foldSecs(box, id) {
+  const blk = state.pageEls.get(id), auto = new Set(['붙여넣기', '선택한 제품', '매장명', '대표 POG 담당자']);
+  if (blk?._selBlock) auto.add('매대 나누기');
+  if (state.crop?.id === id) auto.add('매대 자르기');
+  if (blk?._sel || selIds(blk || {}).length) auto.add('메모 넣기');
+  box.querySelectorAll(':scope > .se-sec').forEach(sc => {
+    const hd = sc.querySelector(':scope > h4'); if (!hd) return;
+    const key = hd.textContent.replace(/\s*\(.*\)\s*$/, '').trim();
+    sc.classList.add('foldable'); sc.classList.toggle('fold', !seOpen.has(key) && !auto.has(key));
+    hd.onclick = () => { const open = sc.classList.toggle('fold') === false; open ? seOpen.add(key) : seOpen.delete(key); try { localStorage.setItem('seOpen', JSON.stringify([...seOpen])); } catch { } };
+  });
 }
 // 매대 밖이라 뺀 제품을 이 페이지에 다시 넣기
 async function restoreOutside(pogId, fx) {

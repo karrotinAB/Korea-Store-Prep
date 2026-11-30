@@ -1205,3 +1205,10 @@ nav button { padding: 7px 10px; }
 .pstore .pstore-book.on { background: var(--accent, #6c4cf1); color: #fff; }
 .ep-row { grid-template-columns: 24px 36px 1fr auto auto; cursor: pointer; }
 .ep-memo { color: #c2410c; font-weight: 700; font-size: 12px; }
+/* 오른쪽 패널 접기 (사용자) */
+#ed-side .se-sec.foldable > h4 { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
+#ed-side .se-sec.foldable > h4::before { content: '▾'; font-size: 11px; color: var(--mut, #888); width: 10px; }
+#ed-side .se-sec.foldable.fold > h4::before { content: '▸'; }
+#ed-side .se-sec.foldable > h4:hover { color: var(--accent, #6c4cf1); }
+#ed-side .se-sec.fold > :not(h4) { display: none !important; }
+#ed-side .se-sec.fold { gap: 0; padding-bottom: 4px; }
