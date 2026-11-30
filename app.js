@@ -3390,7 +3390,7 @@ async function exportProducts(pog, fixtures) {
       }
     });
     if (!body.length) { toast('이 POG에 제품이 없어요'); return; }
-    // 팀구분이 빈 제품 (사용자: POG 사이트 '제품추가' 창에서 안 나오는 제품) → 같은 분류 제품의 팀 → 같은 큰 분류(괄호 앞) → 같은 페이지에 가장 많은 팀 → 이 POG에 가장 많은 팀
+    // 팀구분이 빈 제품 (사용자: POG 사이트 '제품추가' 창에서 안 나오는 제품) → 같은 분류 제품이 모두 한 팀일 때만 채움, 나머지는 빈칸 (가장 많은 팀으로 채우지 않음 · 사용자)
     const cnt = () => new Map(), add = (m, k, t) => { if (!k || !t) return; const c = m.get(k) || new Map(); c.set(t, (c.get(t) || 0) + 1); m.set(k, c); };
     const top = c => c ? [...c].sort((a, b) => b[1] - a[1])[0]?.[0] || '' : '';
     const byCat = cnt(), byMain = cnt(), byPage = cnt(), all = cnt(), mainOf = c => String(c || '').split('(')[0].trim(); // 큰 분류 = 괄호 앞 ('피규어(스미스키)' → 피규어)
