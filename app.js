@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130c';
+const APP_VER = '20261130d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1443,6 +1443,45 @@ async function deletePage(pogId, fx) {
     setTimeout(go, 150); setTimeout(go, 600);
   } catch (e) { alert('삭제하지 못했어요: ' + (e.code || e.message)); }
 }
+
+/* 빈 페이지 한꺼번에 삭제 (사용자): 제품이 하나도 없는 페이지(빈 페이지는 그림도 없는 것)를 골라 한 번에. 메모가 있는 페이지는 목록에 보이되 처음엔 체크 안 함. Ctrl+Z로 되돌림 */
+function openEmptyPages() {
+  const pog = state.currentPog; if (!pog) return;
+  if (!state.edEditable) { toast(pog.status === 'final' ? '최종 POG예요. 잠금 해제한 뒤 지울 수 있어요' : '편집 권한이 없어요'); return; }
+  const ord = [...(state.edComposed?.values() || [])];
+  const rows = ord.map((f, i) => ({ f, no: i + 2 })).filter(({ f }) => !f._parts && !(f.merged || []).length && !(f.items || []).length && (f.kind !== 'free' || !(f.props || []).length))
+    .map(r => ({ ...r, memo: (r.f.notes || []).length }));
+  if (!rows.length) { toast('제품이 없는 빈 페이지가 없어요'); return; }
+  const pick = new Set(rows.filter(r => !r.memo).map(r => r.f.id));
+  const go = h('button', { class: 'btn danger' });
+  const paint = () => { go.textContent = `선택한 ${pick.size}장 삭제`; go.disabled = !pick.size; };
+  const list = h('div', { class: 'pdl-list' }, ...rows.map(r => h('label', { class: 'pdl-row ep-row' },
+    h('input', { type: 'checkbox', checked: pick.has(r.f.id), onchange: e => { e.target.checked ? pick.add(r.f.id) : pick.delete(r.f.id); paint(); } }),
+    h('span', { class: 'pdl-no' }, r.no), h('span', { class: 'pdl-name' }, displayName(r.f) || '(이름 없음)'),
+    h('span', { class: 'mut' }, r.f.kind === 'free' ? '빈 페이지' : '제품 없음'), h('span', { class: r.memo ? 'ep-memo' : 'mut' }, r.memo ? `메모 ${r.memo}개` : ''))));
+  const close = modal(h('div', { class: 'pdl' }, h('h3', {}, '빈 페이지 삭제'),
+    h('p', { class: 'se-help' }, '제품이 하나도 없는 페이지예요. 지울 페이지를 체크하세요. 메모가 있는 페이지는 처음에 체크가 빠져 있어요. 지운 뒤 Ctrl+Z로 되돌릴 수 있어요.'),
+    list, h('div', { class: 'modal-act' }, h('button', { class: 'btn ghost', onclick: () => close() }, '닫기'), h('span', { class: 'grow' }), go)), { wide: true });
+  paint();
+  go.onclick = async () => {
+    const del = rows.filter(r => pick.has(r.f.id)).map(r => r.f); if (!del.length) return;
+    if (!confirm(`빈 페이지 ${del.length}장을 삭제할까요?\n(Ctrl+Z로 되돌릴 수 있어요)`)) return;
+    go.disabled = true;
+    try {
+      await flushWrites();
+      const g = undoGroup(); track(pog.id, '__pog', ['fixtureCount'], g);
+      for (let i = 0; i < del.length; i += 400) {
+        const b = writeBatch(db);
+        del.slice(i, i + 400).forEach(f => { track(pog.id, f.id, '*', g); b.delete(doc(db, 'pogs', pog.id, 'fixtures', f.id)); });
+        await b.commit();
+      }
+      const nReal = del.filter(f => f.kind !== 'free').length;
+      if (nReal) await updateDoc(doc(db, 'pogs', pog.id), { fixtureCount: Math.max(0, (pog.fixtureCount || nReal) - nReal), updatedAt: serverTimestamp() });
+      close(); toast(`빈 페이지 ${del.length}장을 삭제했어요 · Ctrl+Z로 되돌릴 수 있어요`);
+    } catch (e) { alert('삭제하지 못했어요: ' + (e.code || e.message)); go.disabled = false; }
+  };
+}
+$('#ed-empty').onclick = openEmptyPages;
 
 /* ---------- 메모: 네모 박스 · 글상자 · 화살표 · 사진 ----------
    fixture.notes = [{ id, t:'box'|'text'|'arrow'|'img', ... }]  좌표는 A4 페이지 안의 px

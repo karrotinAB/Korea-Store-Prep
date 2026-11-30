@@ -1203,3 +1203,5 @@ nav button { padding: 7px 10px; }
 .pstore { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .pstore .pstore-book { margin-left: auto; font-size: 12px; padding: 2px 8px; }
 .pstore .pstore-book.on { background: var(--accent, #6c4cf1); color: #fff; }
+.ep-row { grid-template-columns: 24px 36px 1fr auto auto; cursor: pointer; }
+.ep-memo { color: #c2410c; font-weight: 700; font-size: 12px; }
