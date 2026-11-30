@@ -23,6 +23,8 @@
 #__pog_grab table{border-collapse:collapse;width:100%;font-size:12px;margin-top:8px}
 #__pog_grab td,#__pog_grab th{border-bottom:1px solid #eee;padding:3px 6px;text-align:left}
 #__pog_grab .w{color:#c0392b}
+#__pog_grab tr.need td{background:#fdecea}
+#__pog_grab .need-tag{display:inline-block;background:#c0392b;color:#fff;border-radius:4px;padding:0 5px;font-size:11px;font-weight:700;white-space:nowrap}
 #__pog_grab .teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-top:10px}
 #__pog_grab .teams label{display:flex;gap:6px;align-items:center;border:1px solid #ddd;border-radius:8px;padding:7px 9px;cursor:pointer}
 #__pog_grab .teams label.on{border-color:#f7931e;background:#fff6ec}
@@ -393,11 +395,15 @@
       const teamsN = [...new Set(fixtures.map(f => f.teamName))];
       const json = JSON.stringify({ source: 'pog.artbox.kr', ver: 1, storeCode: store.code, storeName: store.name, saup: store.saup || '00', grabbedAt: new Date().toISOString(), fixtures });
       const warn = targets.filter(isShort);
-      $msg.innerHTML = `<b>${esc(store.name)} (${esc(store.code)})</b> · 팀 ${teamsN.length}개 · 매대 ${fixtures.length}개 완료` + (warn.length ? ` · <span class="w">확인 필요 ${warn.length}개</span>` : '');
+      // 다시 읽어야 할 매대 = 읽은 제품이 목록 수보다 적거나 오류 (사용자: 어떤 매대인지 보이게)
+      const needF = f => !!f.error || (f.itemCount != null && f.itemCount > f.items.length);
+      const needNames = fixtures.filter(needF).map(f => f.mdName);
+      $msg.innerHTML = `<b>${esc(store.name)} (${esc(store.code)})</b> · 팀 ${teamsN.length}개 · 매대 ${fixtures.length}개 완료` + (warn.length ? ` · <span class="w">확인 필요 ${warn.length}개${needNames.length ? ': ' + needNames.map(esc).join(', ') : ''}</span>` : '');
       $bar.style.width = '100%';
       $out.innerHTML = `<table><tr><th>팀</th><th>매대명</th><th>제품</th><th>선반</th><th>파이프</th><th></th></tr>${fixtures.map(f => {
         const mis = f.itemCount !== null && f.itemCount !== f.items.length;
-        return `<tr><td>${esc(f.teamName)}</td><td>${esc(f.mdName)}</td><td>${f.items.length}${mis ? ` <span class="w">(목록 ${f.itemCount})</span>` : ''}</td><td>${f.shelfCount ?? ''}</td><td>${f.pipeCount ?? ''}</td><td class="w">${esc(f.error)}</td></tr>`;
+        const nd = needF(f);
+        return `<tr${nd ? ' class="need"' : ''}><td>${esc(f.teamName)}</td><td>${esc(f.mdName)}</td><td>${f.items.length}${mis ? ` <span class="w">(목록 ${f.itemCount})</span>` : ''}</td><td>${f.shelfCount ?? ''}</td><td>${f.pipeCount ?? ''}</td><td class="w">${nd ? '<span class="need-tag">다시 읽기 필요</span> ' : ''}${esc(f.error)}</td></tr>`;
       }).join('')}</table><textarea readonly></textarea>`;
       const ta = $out.querySelector('textarea'); ta.value = json;
       const acts = [['복사하기', 'p', async e => {
