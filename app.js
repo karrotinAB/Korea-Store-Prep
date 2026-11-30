@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130l';
+const APP_VER = '20261130m';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3396,7 +3396,9 @@ async function exportProducts(pog, fixtures) {
     const byCat = cnt(), byMain = cnt(), byPage = cnt(), all = cnt(), mainOf = c => String(c || '').split('(')[0].trim(); // 큰 분류 = 괄호 앞 ('피규어(스미스키)' → 피규어)
     for (const r of body) { add(byCat, r[9], r[11]); add(byMain, mainOf(r[9]), r[11]); for (const pg of r._pages || [r[1]]) add(byPage, pg, r[11]); add(all, '_', r[11]); }
     let guessN = 0;
-    for (const r of body) if (!r[11]) { const t = top(byCat.get(r[9])) || top(byMain.get(mainOf(r[9]))) || top(byPage.get((r._pages || [r[1]])[0])) || top(all.get('_')); if (t) { r[11] = t; guessN++; } }
+    // 짐작으로 채우지 않음 (사용자): 같은 분류 제품이 모두 한 팀일 때만 그 팀. 나머지는 빈칸
+    const only = c => c && c.size === 1 ? [...c.keys()][0] : '';
+    for (const r of body) if (!r[11]) { const t = only(byCat.get(r[9])); if (t) { r[11] = t; guessN++; } }
     const dupN = body.filter(r => (r._pages || []).length > 1).length;
     body.forEach(r => { if ((r._pages || []).length > 1) r[1] = r._pages.join(', '); }); // 여러 페이지에 있는 제품 = 페이지 '3, 7'
     // 바코드 (바코드 등록에서 제품코드로 찾음, 한 제품에 여러 개면 쉼표로) → 제품코드 앞 열 (사용자)
@@ -3430,7 +3432,7 @@ async function exportProducts(pog, fixtures) {
     const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, ws, '제품리스트');
     X.writeFile(wb, fileName(pog, '제품리스트', 'xlsx'));
-    toast(`엑셀을 저장했어요 · 제품 ${body.length}개` + (dupN ? ` · 여러 페이지에 있는 제품 ${dupN}개는 한 줄로 합쳤어요` : '') + (guessN ? ` · 팀구분이 빈 제품 ${guessN}개는 같은 분류·페이지 제품의 팀으로 채웠어요` : '') + (noMid ? ` · 팀이 빈 제품 ${noMid}개는 POG 사이트에서 ↻ 다시 가져오기를 하면 채워져요` : ''));
+    toast(`엑셀을 저장했어요 · 제품 ${body.length}개` + (dupN ? ` · 여러 페이지에 있는 제품 ${dupN}개는 한 줄로 합쳤어요` : '') + (guessN ? ` · 팀구분이 빈 제품 ${guessN}개는 같은 분류 제품이 모두 같은 팀이라 그 팀으로 채웠어요` : '') + (noMid ? ` · 팀을 알 수 없는 제품 ${noMid}개는 빈칸이에요` : ''));
   } catch (e) { toast(e.message); }
 }
 $('#ed-products').onclick = () => { if (state.currentPog?.status !== 'final') { alert('제품리스트 엑셀은 최종 POG 내보내기를 한 뒤에 받을 수 있어요.'); return; } exportProducts(state.currentPog, [...state.fixtures.values()]); };
