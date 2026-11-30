@@ -1212,3 +1212,5 @@ nav button { padding: 7px 10px; }
 #ed-side .se-sec.foldable > h4:hover { color: var(--accent, #6c4cf1); }
 #ed-side .se-sec.fold > :not(h4) { display: none !important; }
 #ed-side .se-sec.fold { gap: 0; padding-bottom: 4px; }
+#ed-side .se-sub { font-size: 12px; font-weight: 700; color: var(--mut, #777); margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+#ed-side .se-sec > h4 + .se-sub { border-top: 0; margin-top: 0; padding-top: 0; }

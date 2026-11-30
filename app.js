@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130e';
+const APP_VER = '20261130f';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2686,15 +2686,32 @@ function renderSidePanel() {
   }
   if (!ed) nodes.push(h('p', { class: 'se-help' }, pog.status === 'final' ? '최종 POG라 잠겨 있어요.' : '보기 전용이에요.'));
   box.replaceChildren(...nodes);
+  mergeSecs(box);
   foldSecs(box, id);
+}
+// 칸 합치기·이름 바꾸기 (사용자): 집기 = 집기 칸 + 집기 칸 위치, 매대 = 매대 나누기 + 매대 자르기, 팀 담당자 → 기획실 담당자(맨 아래)
+function mergeSecs(box) {
+  const secs = [...box.querySelectorAll(':scope > .se-sec')], titleOf = sc => sc.querySelector(':scope > h4')?.textContent.trim() || '';
+  const find = re => secs.find(sc => re.test(titleOf(sc)));
+  const join = (name, parts) => {
+    const have = parts.map(([re, sub]) => [find(re), sub]).filter(([sc]) => sc); if (!have.length) return;
+    const first = have[0][0]; first.querySelector(':scope > h4').textContent = name;
+    have.forEach(([sc, sub], i) => {
+      const kids = [...sc.children].filter(k => k.tagName !== 'H4');
+      if (have.length > 1) first.append(h('div', { class: 'se-sub' }, sub)); // 작은 제목
+      if (i) { first.append(...kids); sc.remove(); } else first.append(...kids); // 첫 칸은 작은 제목 뒤로 다시 붙임
+    });
+  };
+  join('집기', [[/^집기 칸$/, '집기 칸'], [/^집기 칸 위치$/, '집기 칸 위치']]);
+  join('매대', [[/^매대 나누기$/, '매대 나누기'], [/^매대 자르기$/, '매대 자르기']]);
+  const tm = find(/^팀 담당자/); if (tm) { tm.querySelector(':scope > h4').textContent = '기획실 담당자'; box.append(tm); } // 맨 아래
 }
 /* 오른쪽 패널 접기 (사용자: 글이 너무 많음) — 제목(굵은 글씨)을 누르면 아래 내용이 펼쳐짐. 펼친 것은 이 컴퓨터에 기억.
    지금 쓰는 중인 것은 저절로 펼침: 붙여넣기·선택한 제품, 묶음을 골랐을 때 '매대 나누기', 자르는 중 '매대 자르기', 메모를 골랐을 때 '메모 넣기' */
 const seOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('seOpen') || '[]')); } catch { return new Set(); } })();
 function foldSecs(box, id) {
   const blk = state.pageEls.get(id), auto = new Set(['붙여넣기', '선택한 제품', '매장명', '대표 POG 담당자']);
-  if (blk?._selBlock) auto.add('매대 나누기');
-  if (state.crop?.id === id) auto.add('매대 자르기');
+  if (blk?._selBlock || state.crop?.id === id) auto.add('매대'); // 묶음을 골랐거나 자르는 중
   if (blk?._sel || selIds(blk || {}).length) auto.add('메모 넣기');
   box.querySelectorAll(':scope > .se-sec').forEach(sc => {
     const hd = sc.querySelector(':scope > h4'); if (!hd) return;
