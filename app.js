@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261125h';
+const APP_VER = '20261130a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2441,7 +2441,7 @@ function pasteBlock(pogId, to) {
   const uid = id => { let s = String(id), k = 1; while (used.has(s)) s = `${id}~${k++}`; used.add(s); return s; };
   const nI = tI.map(o => ({ ...o, id: uid(o.id), x: o.x + shift, y: o.y + vshift }));
   const nP = tP.map(o => ({ ...o, id: uid(o.id), x: o.x + shift, y: o.y + vshift }));
-  const nb = { id: blkId(), items: nI.map(o => o.id), props: nP.map(o => o.id), dx: 0, dy: 0 };
+  const nb = { id: blkId(), items: nI.map(o => o.id), props: nP.map(o => o.id), dx: 0, dy: 0, pasted: true }; // pasted = 다시 가져오기에서도 남김
   const zFrom = { ...(from.itemZ || {}) }, zTo = { ...(to.itemZ || {}) };
   tI.forEach((o, i) => { if (zFrom[o.id] != null) { zTo[nI[i].id] = zFrom[o.id]; delete zFrom[o.id]; } });
   const ug = undoGroup();
@@ -3412,6 +3412,16 @@ function grabChoose(mode, target, cands, warn) {
     } catch (e) { toast('가져오기 실패: ' + (e.code || e.message)); go.disabled = false; }
   };
 }
+/* 다시 가져오기에서 붙여넣은 매대(다른 페이지·POG에서 잘라 붙인 묶음, 예: 포맥스 그림)는 그대로 (사용자).
+   붙여넣은 묶음 = pasted 표시가 있거나, 묶음 안 제품·집기가 새로 읽은 매대에 하나도 없는 것(예전에 붙인 것). 그 페이지 안에서 나눈 묶음은 새 매대와 같은 제품이라 예전처럼 새로 */
+function keepPasted(o, pg) {
+  const fresh = new Set([...(pg.items || []), ...(pg.props || [])].map(x => String(x.id)));
+  const bl = (o.blocks || []).filter(b => { const ids = [...(b.items || []), ...(b.props || [])].map(String); return ids.length && (b.pasted || ids.every(id => !fresh.has(id))); });
+  if (!bl.length) return null;
+  const iIds = new Set(bl.flatMap(b => (b.items || []).map(String))), pIds = new Set(bl.flatMap(b => (b.props || []).map(String)));
+  const items = (o.items || []).filter(x => iIds.has(String(x.id))), props = (o.props || []).filter(x => pIds.has(String(x.id)));
+  return { blocks: bl, items, props, itemZ: Object.fromEntries(Object.entries(o.itemZ || {}).filter(([k]) => iIds.has(k))), frame: cvBox({ items: pg.items, props: pg.props, panels: pg.panels }) };
+}
 async function replaceWithGrab(pog, o, pg) {
   await flushWrites();
   const patch = {
@@ -3420,6 +3430,8 @@ async function replaceWithGrab(pog, o, pg) {
     itemCount: pg.itemCount, shelfCount: pg.shelfCount, pipeCount: pg.pipeCount,
     itemZ: {}, blocks: [], base: null, frame: null, cut: null,
   };
+  const kp = keepPasted(o, pg); // 붙여넣은 매대(포맥스 그림 등)는 남김
+  if (kp) Object.assign(patch, { items: [...pg.items, ...kp.items], props: [...pg.props, ...kp.props], blocks: kp.blocks, itemZ: kp.itemZ, frame: kp.frame });
   if (!o.spManual && (JSON.stringify(spRowsRaw(o)) === JSON.stringify(autoSp(o.shelfCount, o.pipeCount)) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
   track(pog.id, o.id, Object.keys(patch), undoGroup());
   await updateDoc(doc(db, 'pogs', pog.id, 'fixtures', o.id), { ...patch, regrabbedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: me() });
@@ -3519,6 +3531,10 @@ async function applyRegrab(pog, plan) {
       itemZ: Object.fromEntries(Object.entries(o.itemZ || {}).filter(([k]) => keep.has(k))),
       regrabbedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: me(),
     };
+    { const kp = keepPasted(o, pg); // 붙여넣은 매대(포맥스 그림 등)는 남김. 그 페이지 안에서 나눈 묶음은 예전처럼 정리
+      const fresh = new Set(pg.items.map(x => String(x.id))), ownBl = (o.blocks || []).filter(bk => !kp?.blocks.includes(bk)).map(bk => ({ ...bk, items: (bk.items || []).filter(id => fresh.has(String(id))) })).filter(bk => (bk.items || []).length || (bk.props || []).length);
+      if (kp) Object.assign(patch, { items: [...pg.items, ...kp.items], props: [...pg.props, ...kp.props], itemZ: { ...patch.itemZ, ...kp.itemZ }, frame: o.frame || kp.frame });
+      if (kp || (o.blocks || []).length) patch.blocks = [...ownBl, ...(kp?.blocks || [])]; }
     // 선반/파이프: 손대지 않았을 때만 새 수로
     if (!o.spManual && (JSON.stringify(spRowsRaw(o)) === JSON.stringify(autoSp(o.shelfCount, o.pipeCount)) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
     await put(() => b.update(doc(db, 'pogs', pog.id, 'fixtures', o.id), patch));
