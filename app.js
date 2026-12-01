@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261130m';
+const APP_VER = '20261201b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3949,16 +3949,20 @@ async function analyzeSvg(text) {
   });
   // 윤곽선 매대명 (사용자: 대구신매점 SVG — 매대명 절반쯤이 글자가 아니라 빨간 모양(윤곽선)이라 못 읽었음)
   // → 빨간 모양만 남긴 SVG(outline)를 돌려주면 uploadDrawing이 그림으로 바꿔 글자 인식(analyzePdf)으로 읽음
-  const SHAPES = 'path,polygon,polyline,rect,circle,ellipse,line', redIdx = new Set(); let glyphN = 0;
+  const SHAPES = 'path,polygon,polyline,rect,circle,ellipse,line', redIdx = new Set(), redLine = new Set(), oboxes = []; let glyphN = 0;
   live.querySelectorAll(SHAPES).forEach((el, i) => {
-    const fl = getComputedStyle(el).fill, m = fl.match(/(\d+)[ ,]+(\d+)[ ,]+(\d+)/);
-    if (!isRedFill(fl) || (m && +m[2] > +m[1] * 0.5 && +m[2] > +m[3] + 50)) return; // 주황(상단이미지 띠)은 빼고
+    const cs = getComputedStyle(el), fl = cs.fill;
+    if (!isRedFill(fl)) { if (isRedFill(cs.stroke)) redLine.add(i); return; } // 빨간 지시선(채움 없이 선만)은 매대명이 아님 → 윤곽선 그림에서 뺌 (사용자: 선이 '—'로 읽히고 옆 매대명과 붙었음)
     redIdx.add(i); const r = el.getBoundingClientRect();
     if (r.height * k > 1 && r.height * k < vh * 0.04 && r.width * k < vw * 0.2) glyphN++;
+    // 윤곽선 매대명은 대개 매대명 하나 = 모양(path) 하나 → 그 네모를 매대명 칸으로 (사용자: 붙어 있는 사입랜덤8·사입랜덤9가 한 덩어리로 읽혔음)
+    if (el.tagName.toLowerCase() === 'path' && r.height * k >= 3 && r.height * k < vh * 0.04 && r.width * k < vw * 0.2 && r.width >= r.height * 0.8)
+      oboxes.push({ x: (r.left - root.left) * k, y: (r.top - root.top) * k, w: r.width * k, h: r.height * k });
   });
   let outline = null;
   if (glyphN >= 8) {
     const o = svg.cloneNode(true);
+    o.querySelectorAll(SHAPES).forEach((e, i) => { if (redLine.has(i)) e.remove(); });
     o.querySelectorAll('text, image').forEach(e => e.remove()); // 글자 매대명은 SVG에서 바로 읽으니 빼고, 나머지(윤곽선 매대명·'A-1' 표시·매대 선)는 그대로
     outline = new XMLSerializer().serializeToString(o);
   }
@@ -3973,13 +3977,13 @@ async function analyzeSvg(text) {
     if (!keep.length) t.remove(); else if (keep.length < ls.length) ls.forEach((el, li) => { if (!dark.has(ti + ':' + li)) el.remove(); });
   });
   const gl = lines.some(l => l.red) ? lines.filter(l => l.red) : lines;
-  return { w: vw, h: vh, clean, base: new XMLSerializer().serializeToString(base), lines: lines.length, darkKept: dark.size, groups: groupLines(gl), glines: gl, outline, outlineN: glyphN, dims, mods: dwModules(rects, dims) };
+  return { w: vw, h: vh, clean, base: new XMLSerializer().serializeToString(base), lines: lines.length, darkKept: dark.size, groups: groupLines(gl), glines: gl, outline, outlineN: glyphN, oboxes, dims, mods: dwModules(rects, dims) };
 }
 // 빨간 글씨인지 (매대명)
 function isRedFill(f) {
   const m = String(f || '').match(/rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/); if (!m) return false;
   const [r, g, b] = [+m[1], +m[2], +m[3]];
-  return r >= 150 && r - g >= 80 && r - b >= 80;
+  return r >= 150 && r - g >= 80 && r - b >= 80 && !(g > 0.5 * r && g > b + 50); // 주황(239,149,40 치수 숫자)은 빨강 아님 (사용자: 대구신매점 SVG)
 }
 // 검은색(또는 아주 진한 회색) 글씨인지: Illustrator 검정 #231F20 등
 function isDarkFill(f) {
@@ -4166,7 +4170,7 @@ function fixMdLabel(text, lex) {
    AI는 'PDF 호환 파일'이면 PDF로 열림. 도면 그림은 JPEG로 저장. 치수·A-1 같은 검은 글씨는 못 읽음(매대 타입은 POG 사이트 사이즈로 자동). 도구: lib/pdf(pdf.js)·lib/tess(tesseract.js, 한국어) */
 const PDF_URL = 'lib/pdf/pdf.min.js', TESS_URL = 'lib/tess/tesseract.min.js';
 const isImgFile = f => /\.(jpe?g|png)$/i.test(f.name) || /^image\/(jpeg|png)$/.test(f.type);
-async function analyzePdf(file, say = () => { }, words = []) {
+async function analyzePdf(file, say = () => { }, words = [], labels = null) { // labels = 매대명 칸 네모(이 그림 좌표). 서로 다른 칸의 글자 조각은 묶지 않음
   const lex = mdLexicon(words);
   let W, H, render;
   if (isImgFile(file)) { // JPG·PNG 도면 (사용자): 긴 쪽을 A4(1190)로 맞춰 PDF와 같은 크기 기준으로 읽음
@@ -4245,6 +4249,8 @@ async function analyzePdf(file, say = () => { }, words = []) {
   const par = comps.map((_, i) => i), find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
   const cell = 10, grid = new Map(), key = (gx, gy) => gx + ',' + gy;
   comps.forEach((c, i) => { for (let gx = Math.floor(c.x0 / cell) - 1; gx <= Math.floor(c.x1 / cell) + 1; gx++) for (let gy = Math.floor(c.y0 / cell) - 1; gy <= Math.floor(c.y1 / cell) + 1; gy++) { const k = key(gx, gy); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); } });
+  const labOf = c => { if (!labels) return -1; const x = (c.x0 + c.x1) / 2, y = (c.y0 + c.y1) / 2; let best = -1, ba = Infinity;
+    labels.forEach((L, li) => { if (x >= L.x - 0.5 && x <= L.x + L.w + 0.5 && y >= L.y - 0.5 && y <= L.y + L.h + 0.5 && L.w * L.h < ba) { ba = L.w * L.h; best = li; } }); return best; };
   comps.forEach((a, i) => {
     const cand = new Set();
     for (let gx = Math.floor(a.x0 / cell) - 1; gx <= Math.floor(a.x1 / cell) + 1; gx++) for (let gy = Math.floor(a.y0 / cell) - 1; gy <= Math.floor(a.y1 / cell) + 1; gy++) (grid.get(key(gx, gy)) || []).forEach(j => cand.add(j));
@@ -4252,6 +4258,7 @@ async function analyzePdf(file, say = () => { }, words = []) {
       if (j <= i) continue; const b = comps[j], lh = Math.max(a.y1 - a.y0, b.y1 - b.y0, med);
       const hgap = Math.max(b.x0 - a.x1, a.x0 - b.x1, 0), vgap = Math.max(b.y0 - a.y1, a.y0 - b.y1, 0);
       const same = Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2) < lh * 0.6;
+      if (labels) { const la = labOf(a), lb = labOf(b); if (la >= 0 && lb >= 0 && la !== lb) continue; }
       if ((same && hgap < lh * 0.6) || (vgap < lh * 0.45 && hgap < lh * 0.3)) par[find(i)] = find(j);
     }
   });
@@ -4473,7 +4480,8 @@ async function svgOutlined(an, store) {
     const img = new Image(); await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('윤곽선 매대명을 그림으로 못 바꿨어요')); img.src = url; });
     const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cw, ch); cx.drawImage(img, 0, 0, cw, ch);
     const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
-    const pa = await analyzePdf(new File([blob], 'outline.png', { type: 'image/png' }), toast, await storeMdWords(store));
+    const kk = 1190 / Math.max(an.w, an.h), labels = (an.oboxes || []).map(b => ({ x: b.x * kk, y: b.y * kk, w: b.w * kk, h: b.h * kk })); // analyzePdf는 그림 긴 쪽을 1190으로 봄
+    const pa = await analyzePdf(new File([blob], 'outline.png', { type: 'image/png' }), toast, await storeMdWords(store), labels.length ? labels : null);
     const k = an.w / pa.w, r2 = n => +(n * k).toFixed(2);
     const ocr = pa.groups.flatMap(g => g.parts.map(q => ({ text: q.text, x: q.x * k, y: q.y * k, w: q.w * k, h: q.h * k, lh: (q.lh || q.h) * k, red: true, ...(q.gaps ? { gaps: q.gaps.map(z => ({ x: r2(z.x), w: r2(z.w) })) } : {}) }))).filter(q => String(q.text || '').trim());
     const out = { ...an };
