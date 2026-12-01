@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261201c';
+const APP_VER = '20261201d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -4905,14 +4905,16 @@ function toggleSeq(g) {
 }
 // 도면 순서로 자동 번호 (사용자): 도면의 매대(파란 칸)를 위에서 아래로 줄을 나눠, 같은 줄은 왼쪽에서 오른쪽으로 1, 2, 3…
 // 줄 = 칸 가운데 높이가 비슷한 것끼리 (칸 높이의 절반 안). 안 맞는 매대는 눌러서 번호를 바꾸고 저장
-const NOT_MD_RE = /^([\d,.]+|H\d{3,4})+$/;
-const ENT_RE = /(^|[^A-Za-z])ENT\.?($|[^A-Za-z])|출입구/i; // 출입구 표시 (MAIN ENT.·SUB ENT·ENT)
-const NOT_MD_WORD_RE = /(^|[^A-Za-z])ENT\.?($|[^A-Za-z])|^(AUTO ?DOOR|WINDOW|GRAPHIC)$|수신기|소화전|분전함|화장실|휴게실|출입구/i; // 매대가 아닌 표시 (사용자: ENT·수신기·소화전에 번호가 붙었음)
+const NOT_MD_RE = /^([\d,.]+|H\d{3,4})+$|^[\d?]{2,4}[*+xX×][\d?]{2,4}$|^[A-Za-z]$/; // 숫자만·H1700·'907*500' 같은 크기 메모·글자 하나('A')는 매대 아님
+const ENT_RE = /(^|[^A-Za-z])(ENT)+\.?($|[^A-Za-z])|출입구/i; // 출입구 표시 (MAIN ENT.·SUB ENT·ENT)
+// 번호를 안 매기는 표시 (숫자·크기 메모·ENT·출입구·수신기·소화전 등). 띄어 쓴 '수 신 기'도 (사용자: 대구신매점 아래 바깥 수신기·소화전 때문에 사입랜덤6·7이 벽으로 안 잡혔음)
+const notMd = g => { const t = String(g.ko || ''), n = t.replace(/\s+/g, ''); return NOT_MD_RE.test(n) || NOT_MD_WORD_RE.test(t.trim()) || ENT_RE.test(t) || /수신기|소화전|분전함|화장실|휴게실|출입구/.test(n); };
+const NOT_MD_WORD_RE = /(^|[^A-Za-z])(ENT)+\.?($|[^A-Za-z])|^(AUTO ?DOOR|WINDOW|GRAPHIC)$|수신기|소화전|분전함|화장실|휴게실|출입구/i; // 매대가 아닌 표시 (사용자: ENT·수신기·소화전에 번호가 붙었음)
 async function autoSeqByPos(v) {
   const mine = dw.team ? teamGids(v, dw.team) : null;
-  const gs = (v.groups || []).filter(g => g.w > 0 && g.h > 0 && (!mine || mine.has(g.id)) && !NOT_MD_RE.test(String(g.ko || '').replace(/\s+/g, '')) && !NOT_MD_WORD_RE.test(String(g.ko || '').trim()) && !/수신기|소화전|분전함|화장실|휴게실|출입구/.test(String(g.ko || '').replace(/\s+/g, ''))); // 숫자만(1,245)·H1700·ENT·수신기는 매대 아님 (사용자)
+  const gs = (v.groups || []).filter(g => g.w > 0 && g.h > 0 && (!mine || mine.has(g.id)) && !notMd(g)); // 숫자만(1,245)·H1700·ENT·수신기는 매대 아님 (사용자)
   // 출입구(ENT) 자리 = 벽 번호 시작점 (사용자: ENT 기준으로 사입랜덤 벽 쪽으로). MAIN ENT > ENT > SUB ENT
-  const ents = (v.groups || []).filter(g => ENT_RE.test(String(g.ko || ''))), ent = ents.find(g => /MAIN/i.test(g.ko)) || ents.find(g => !/SUB/i.test(g.ko)) || ents[0];
+  const ents = (v.groups || []).filter(g => ENT_RE.test(String(g.ko || ''))), ent = ents.find(g => /MAIN/i.test(g.ko)) || ents.find(g => /ENT/i.test(g.ko) && !/SUB/i.test(g.ko)) || ents.find(g => !/SUB|장애인/i.test(g.ko)) || ents[0]; // ENT 글씨를 '장애인출입구'보다 먼저 (사용자: 번호가 장애인출입구부터 시작했음)
   if (!gs.length) { alert(dw.team ? `'${dw.team}' 팀 매대가 없어요.` : '도면에 매대가 없어요.'); return; }
   if ((dw.seqDraft || []).length && !confirm(`지금 매긴 번호 ${dw.seqDraft.length}개를 지우고, 도면 순서로 새로 매길까요?\n(저장을 눌러야 반영돼요)`)) return;
   const cy = g => g.y + g.h / 2, hs = gs.map(g => g.h).sort((a, b) => a - b), mh = hs[Math.floor(hs.length / 2)];
@@ -4929,13 +4931,13 @@ async function autoSeqByPos(v) {
     // 모듈 칸 밖에서 붙인 매대명은 벽 매대명이 모듈보다 더 가까우면 벽으로 (사용자: 대구신매점 추억의게임1·2는 벽, 컬렉트카드·산리오1은 모듈)
     let modsL = (isl?.mods || []).map((a, i) => Object.assign(a.slice(), { box: isl.mbox?.[i] })), toWall = new Set();
     if (isl?.ext?.size) {
-      const allG = (v.groups || []).filter(g => g.w > 0 && g.h > 0 && !NOT_MD_RE.test(String(g.ko || '').replace(/\s+/g, '')) && !ENT_RE.test(String(g.ko || '')));
+      const allG = (v.groups || []).filter(g => g.w > 0 && g.h > 0 && !notMd(g));
       const w0 = wallOrder(pos.filter(g => !isl.has.has(g.id)), allG, ent, false).wall;
       const dist = (a, b) => Math.hypot(Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w)), Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h)));
       toWall = new Set([...isl.ext].filter(([id, bd]) => { const g = gs.find(x => x.id === id); return g && w0.some(w => dist(g, w) < bd); }).map(([id]) => id));
       if (toWall.size) { modsL = modsL.map(a => Object.assign(a.filter(g => !toWall.has(g.id)), { box: a.box })); isl.has = new Set([...isl.has].filter(id => !toWall.has(id))); }
     }
-    const rest = pos.filter(g => !isl?.has.has(g.id)), { wall, mid } = wallOrder(rest, (v.groups || []).filter(g => g.w > 0 && g.h > 0 && !NOT_MD_RE.test(String(g.ko || '').replace(/\s+/g, '')) && !ENT_RE.test(String(g.ko || ''))), ent, sdir === 'wallcw', toWall); // 벽 판단은 팀과 상관없이 도면의 모든 매대명으로 (팀을 고르면 다른 팀 매대가 빠져서 모듈 끝 매대가 벽으로 잡혔음)
+    const rest = pos.filter(g => !isl?.has.has(g.id)), { wall, mid } = wallOrder(rest, (v.groups || []).filter(g => g.w > 0 && g.h > 0 && !notMd(g)), ent, sdir === 'wallcw', toWall); // 벽 판단은 팀과 상관없이 도면의 모든 매대명으로 (팀을 고르면 다른 팀 매대가 빠져서 모듈 끝 매대가 벽으로 잡혔음)
     const spin = g => /회전/.test(String(g.ko || '').replace(/\s+/g, '')); // 회전매대는 맨 마지막 (사용자)
     // 모듈 안 = 시계 방향 (사용자가 직접 매긴 대구신매점 번호): 위 줄 왼 → 오른, 오른쪽 끝 위 → 아래, 아래 줄 오른 → 왼, 왼쪽 끝 아래 → 위 (모듈 가운데를 도는 각도, 왼쪽 가운데보다 조금 위에서 시작)
     // 가운데·크기 = 모듈 칸(막대) 범위 (사용자: 매대명 범위로 잡으면 멀리 떨어진 매대명 하나 때문에 A-1 위·아래 줄이 섞였음)
@@ -5392,19 +5394,22 @@ function dwIslands(an, gs) {
   const box = new Map();
   ms.forEach((m, i) => { const r = find(i), b = box.get(r) || { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     box.set(r, { x0: Math.min(b.x0, m.x), y0: Math.min(b.y0, m.y), x1: Math.max(b.x1, m.x + m.w), y1: Math.max(b.y1, m.y + m.h) }); });
-  const nameOf = new Map(); // 덩어리 → 'A-11'
+  // 덩어리마다 'A-11' 표시들. 한 덩어리에 표시가 둘 이상이면(사용자: 대구신매점 A-1·A-4가 붙어서 한 모듈로 묶였음) 칸마다 가장 가까운 표시의 모듈로 나눔
+  const rootMarks = new Map();
   for (const d of marks) { const cx = d.x + d.w / 2, cy = d.y + d.h / 2;
-    for (const [r, b] of box) if (cx >= b.x0 - 2 && cx <= b.x1 + 2 && cy >= b.y0 - 2 && cy <= b.y1 + 2 && !nameOf.has(r)) { nameOf.set(r, String(d.text).replace(/\s+/g, '')); break; } }
-  if (!nameOf.size) return null;
+    for (const [r, b] of box) if (cx >= b.x0 - 2 && cx <= b.x1 + 2 && cy >= b.y0 - 2 && cy <= b.y1 + 2) { if (!rootMarks.has(r)) rootMarks.set(r, []); rootMarks.get(r).push({ n: String(d.text).replace(/\s+/g, ''), cx, cy }); break; } }
+  if (!rootMarks.size) return null;
+  const cellName = ms.map((m, i) => { const ks = rootMarks.get(find(i)); if (!ks) return null; if (ks.length === 1) return ks[0].n;
+    const x = m.x + m.w / 2, y = m.y + m.h / 2; return ks.reduce((a, k) => Math.hypot(k.cx - x, k.cy - y) < Math.hypot(a.cx - x, a.cy - y) ? k : a).n; });
   const by = new Map();
   for (const g of gs) {
     const m = nearMod(an.mods, g); if (!m || m.type === '벽매대') continue; // 벽매대 쪽이 더 가까우면 모듈 아님
     const i = ms.indexOf(m); if (i < 0) continue;
-    const nm = nameOf.get(find(i)); if (!nm) continue;
+    const nm = cellName[i]; if (!nm) continue;
     if (!by.has(nm)) by.set(nm, []); by.get(nm).push(g);
   }
   // 모듈 끝에 붙은 매대명(사용자: 컬렉트카드·추억의게임1·미니게임·산리오1이 벽 매대로 잡혔음): 모듈 칸 범위 밖이라도 바깥 벽보다 모듈에 더 가깝고, 글자 높이 4배 안이면 그 모듈
-  const boxes = [...nameOf].map(([r, n]) => ({ n, ...box.get(r) })), took = new Set([...by.values()].flat().map(g => g.id)), ext = new Map(); // ext = 모듈 칸 밖에서 붙인 매대명 → 모듈까지 거리
+  const boxes = [...new Set(cellName.filter(Boolean))].map(n => { const cs = ms.filter((_, i) => cellName[i] === n); return { n, x0: Math.min(...cs.map(m => m.x)), y0: Math.min(...cs.map(m => m.y)), x1: Math.max(...cs.map(m => m.x + m.w)), y1: Math.max(...cs.map(m => m.y + m.h)) }; }), took = new Set([...by.values()].flat().map(g => g.id)), ext = new Map(); // ext = 모듈 칸 밖에서 붙인 매대명 → 모듈까지 거리
   const X0 = Math.min(...gs.map(g => g.x)), Y0 = Math.min(...gs.map(g => g.y)), X1 = Math.max(...gs.map(g => g.x + g.w)), Y1 = Math.max(...gs.map(g => g.y + g.h));
   for (const g of gs) {
     if (took.has(g.id)) continue;
