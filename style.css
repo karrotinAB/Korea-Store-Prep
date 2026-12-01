@@ -1218,7 +1218,7 @@ nav button { padding: 7px 10px; }
 .pstore-fold:hover { background: #ececf1; }
 .pstore-fold:first-child { margin-top: 0; padding-top: 8px; }
 .pstore-arrow { width: 12px; color: #666; font-size: 12px; }
-.pstore-ic { height: 24px; width: auto; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; } /* 폴더 = 캐릭터 그림 (사용자) */
+.pstore-ic { height: 19px; width: auto; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; } /* 폴더 = 캐릭터 그림 (사용자) */
 .pfold { padding-left: 8px; }
 /* 위쪽 막대 = 빨강, 글자 모두 흰색 (사용자) */
 .topbar, .topbar .me, .topbar .me .link, .topbar #me-email { color: #fff; }
