@@ -1214,3 +1214,9 @@ nav button { padding: 7px 10px; }
 #ed-side .se-sec.fold { gap: 0; padding-bottom: 4px; }
 #ed-side .se-sub { font-size: 12px; font-weight: 700; color: var(--mut, #777); margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 #ed-side .se-sec > h4 + .se-sub { border-top: 0; margin-top: 0; padding-top: 0; }
+.pstore-fold { cursor: pointer; user-select: none; border-radius: 8px; padding: 8px 6px; margin-top: 6px; background: #f4f4f6; }
+.pstore-fold:hover { background: #ececf1; }
+.pstore-fold:first-child { margin-top: 0; padding-top: 8px; }
+.pstore-arrow { width: 12px; color: #666; font-size: 12px; }
+.pstore-ic { font-size: 14px; }
+.pfold { padding-left: 8px; }

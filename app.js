@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261201d';
+const APP_VER = '20261201e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1895,16 +1895,23 @@ function pogListItem(p, active, onClick) {
     h('div', { class: 'pi-sub' }, `매대 ${p.fixtureCount || 0}개 · ${fmtDate(p.createdAt)}${p.manager ? ' · ' + p.manager : ''}`));
 }
 // 매장마다 머리줄 + 팀 POG들 (팀 번호 순)
-function groupedPogList(list, rows, activeId, onOpen, onStore = null) {
+// 매장 폴더 (사용자: 매장명 기준으로 POG 폴더링). 매장 머리줄을 누르면 펼치고 접음. 펼친 매장은 브라우저에 기억(pogOpen), 검색 중이거나 지금 연 POG의 매장은 저절로 펼침
+const pogOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('pogOpen') || '[]')); } catch { return new Set(); } })();
+const savePogOpen = () => { try { localStorage.setItem('pogOpen', JSON.stringify([...pogOpen])); } catch { } };
+function groupedPogList(list, rows, activeId, onOpen, onStore = null, q = '') {
   list.innerHTML = '';
   const groups = new Map();
   for (const p of rows) { const k = String(p.storeCode || p.id); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   for (const ps of groups.values()) {
     ps.sort((a, b) => teamNo(a) - teamNo(b) || pogTeam(a).localeCompare(pogTeam(b), 'ko') || (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
     const p0 = ps[0], st = storeForPog(p0);
-    list.append(h('div', { class: 'pstore' }, h('b', {}, (st && storeName(st)) || pogStore(p0) || '(이름 없음)'), h('span', { class: 'mut' }, ` ${p0.storeCode || ''} · 팀 ${ps.length}개`),
-      onStore ? h('button', { type: 'button', class: 'btn small ghost pstore-book' + (activeId === '__book_' + p0.storeCode ? ' on' : ''), title: '이 매장 팀별 최종 POG를 도면 매대 순서로 한 권에 (보기 전용)', onclick: () => onStore(p0.storeCode) }, '📚 매장 전체 취합본') : null));
-    ps.forEach(p => list.append(pogListItem(p, activeId === p.id, () => onOpen(p.id))));
+    const key = String(p0.storeCode || p0.id), open = !!q || pogOpen.has(key) || ps.some(p => p.id === activeId) || activeId === '__book_' + p0.storeCode;
+    const fold = h('div', { class: 'pfold' + (open ? '' : ' hidden') }, ...ps.map(p => pogListItem(p, activeId === p.id, () => onOpen(p.id))));
+    const arrow = h('span', { class: 'pstore-arrow' }, open ? '▾' : '▸');
+    const head = h('div', { class: 'pstore pstore-fold', title: '눌러서 펼치기 · 접기', onclick: e => { if (e.target.closest('button')) return; const on = fold.classList.toggle('hidden'); arrow.textContent = on ? '▸' : '▾'; on ? pogOpen.delete(key) : pogOpen.add(key); savePogOpen(); } },
+      arrow, h('span', { class: 'pstore-ic' }, '📁'), h('b', {}, (st && storeName(st)) || pogStore(p0) || '(이름 없음)'), h('span', { class: 'mut' }, ` ${p0.storeCode || ''} · 팀 ${ps.length}개`),
+      onStore ? h('button', { type: 'button', class: 'btn small ghost pstore-book' + (activeId === '__book_' + p0.storeCode ? ' on' : ''), title: '이 매장 팀별 최종 POG를 도면 매대 순서로 한 권에 (보기 전용)', onclick: () => onStore(p0.storeCode) }, '📚 매장 전체 취합본') : null);
+    list.append(head, fold);
   }
 }
 const pogMatch = (p, q) => !q || [p.storeName, p.branchName, p.storeCode, p.manager, p.team, p.teamName, storeName(storeForPog(p))].join(' ').toLowerCase().includes(q);
@@ -1912,7 +1919,7 @@ function renderPogList() {
   const q = $('#pog-search').value.trim().toLowerCase();
   const list = $('#pog-list');
   const rows = state.pogs.filter(p => pogMatch(p, q));
-  groupedPogList(list, rows, state.currentPog?.id, openPog);
+  groupedPogList(list, rows, state.currentPog?.id, openPog, null, q);
   if (!rows.length) list.append(h('div', { class: 'mut pad' }, 'POG가 없어요.'));
 }
 
@@ -5605,7 +5612,7 @@ function renderOnlineList() {
   const q = $('#on-search').value.trim().toLowerCase();
   const list = $('#on-list');
   const rows = state.pogs.filter(p => p.status === 'final' && pogMatch(p, q));
-  groupedPogList(list, rows, state.viewer.pog?.id, openViewer, openStoreBook);
+  groupedPogList(list, rows, state.viewer.pog?.id, openViewer, openStoreBook, q);
   if (!rows.length) list.append(h('div', { class: 'mut pad' }, '최종 POG가 없어요.'));
 }
 function closeViewer() {
@@ -5686,7 +5693,7 @@ function renderFbList() {
   const list = $('#fb-list'); if (!list) return;
   const q = $('#fb-search').value.trim().toLowerCase();
   const rows = state.pogs.filter(p => pogMatch(p, q));
-  groupedPogList(list, rows, fb.pog?.id, openFb);
+  groupedPogList(list, rows, fb.pog?.id, openFb, null, q);
   if (!rows.length) list.append(h('div', { class: 'mut pad' }, 'POG가 없어요.'));
 }
 function closeFb() {
