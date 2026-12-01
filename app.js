@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261201b';
+const APP_VER = '20261201c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2930,6 +2930,11 @@ async function savePpt(container, pog) {
       const cv = await H2C(pages[k], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
         // 입력칸은 그림으로 찍으면 글자가 잘려서, 찍을 때만 같은 모양의 글자 칸으로 바꿈
         onclone: (d, el) => { el.querySelectorAll('.page .no-print').forEach(x => { x.style.visibility = 'hidden'; });
+          // 타공 구멍(radial-gradient 무늬)은 PPT 도구가 못 그려서 사라졌음 (사용자) → 같은 모양의 작은 그림 한 칸으로 바꿔 반복
+          el.querySelectorAll('.perf').forEach(e => { const bs = (e.style.backgroundSize || '').match(/([\d.]+)px\s+([\d.]+)px/), rr = (e.style.backgroundImage || '').match(/(?:#9e9e9e|rgb\(158,\s*158,\s*158\))\s+([\d.]+)px/); if (!bs || !rr) return;
+            const px = +bs[1], py = +bs[2], r = +rr[1], S = 4, c = d.createElement('canvas'); c.width = Math.max(1, Math.round(px * S)); c.height = Math.max(1, Math.round(py * S));
+            const g = c.getContext('2d'); g.fillStyle = '#9e9e9e'; g.beginPath(); g.arc(c.width / 2, c.height / 2, (r + 0.25) * S, 0, Math.PI * 2); g.fill();
+            e.style.backgroundImage = `url(${c.toDataURL('image/png')})`; });
           // 사진을 못 받은 제품(사진 서버가 막음·사진 없음)은 검은 칸 대신 화면처럼 제품명 + 코드 글상자로 (사용자)
           el.querySelectorAll('img').forEach(c => { if (c.dataset.src0 && !/^data:/.test(c.getAttribute('src') || '')) { const sp = d.importNode(noImgBox(c.dataset.name || '', c.dataset.code || ''), true); sp.className = c.className ? 'cv-noimg ' + c.className : 'cv-noimg'; c.replaceWith(sp); } }); [...el.querySelectorAll('input, textarea, select')].forEach((c, i) => {
           const o = orig[i]; if (!o) return; const cs = getComputedStyle(o);
