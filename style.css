@@ -1229,3 +1229,4 @@ nav button { padding: 7px 10px; }
 .home-mid { position: absolute; left: 50%; top: 50%; width: 50%; height: auto; transform: translate(-50%, -50%); }
 @keyframes home-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .home-circle { animation: none; } }
+#ed-pages .page-block.img-drop .page { outline: 3px dashed var(--or); outline-offset: -3px; } /* 사진 끌어다 놓는 중 */

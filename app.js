@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261203a';
+const APP_VER = '20261203b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1690,7 +1690,7 @@ function removeNote(block, id) {
   block._sel = null; block._msel = new Set(); noteSaveBlock = null;
   saveNotes(block); renderNotes(block); renderNoteBar(block);
 }
-async function addImageNote(block, file) {
+async function addImageNote(block, file, at = null) {
   toast('사진 올리는 중…');
   try {
     const blob = await resizeImage(file, 1400);
@@ -1699,9 +1699,29 @@ async function addImageNote(block, file) {
     await uploadBytes(sRef(st, path), blob, { contentType: 'image/jpeg' });
     const url = await getDownloadURL(sRef(st, path));
     const w = 240, hh = Math.round(w * bmp.height / bmp.width);
-    addNote(block, { t: 'img', x: 140, y: 300, w, h: hh, url, path });
+    addNote(block, { t: 'img', x: at ? Math.max(0, Math.round(at.x - w / 2)) : 140, y: at ? Math.max(0, Math.round(at.y - hh / 2)) : 300, w, h: hh, url, path });
   } catch (e) { toast('사진 올리기 실패: ' + e.message); }
 }
+// 사진 끌어다 놓기 (사용자): POG 만들기 페이지 위에 그림 파일을 놓으면 놓은 자리에 사진 메모로 (여러 장이면 조금씩 비켜서)
+const imgFilesOf = dt => [...(dt?.files || [])].filter(f => /^image\//.test(f.type));
+const dropBlockOf = e => { const b = e.target.closest?.('#ed-pages .page-block'); return b && b._editable && $('.anno', b) ? b : null; };
+const clearDropMark = keep => $$('#ed-pages .page-block.img-drop').forEach(x => { if (x !== keep) x.classList.toggle('img-drop', false); });
+document.addEventListener('dragover', e => {
+  if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
+  const b = dropBlockOf(e); if (!b) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+  clearDropMark(b); b.classList.add('img-drop');
+});
+document.addEventListener('dragleave', e => { if (!e.relatedTarget || !e.relatedTarget.closest?.('#ed-pages')) clearDropMark(null); });
+document.addEventListener('drop', e => {
+  clearDropMark(null);
+  const b = dropBlockOf(e); if (!b) return;
+  const files = imgFilesOf(e.dataTransfer); e.preventDefault();
+  if (!files.length) { toast('그림 파일(JPG·PNG 등)만 놓을 수 있어요'); return; }
+  const layer = $('.anno', b), r = layer.getBoundingClientRect(), k = layer.offsetWidth / (r.width || 1);
+  const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+  files.forEach((f, i) => addImageNote(b, f, { x: x + i * 20, y: y + i * 20 }));
+});
 
 // 편집 막대: 추가 버튼 + 선택한 메모의 색·채우기·글 등
 function buildNoteBar(block) {
