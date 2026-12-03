@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261201j';
+const APP_VER = '20261203a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -986,12 +986,10 @@ function withBlocks(fx) {
   const raw = new Map(), add = (g, o) => { const r = raw.get(g.id) || { x0: Infinity, y0: Infinity }; r.x0 = Math.min(r.x0, o.x); r.y0 = Math.min(r.y0, o.y); raw.set(g.id, r); };
   const gI = o => ofI.get(String(o.id)) || base, gP = o => ofP.get(String(o.id)) || base;
   (fx.items || []).forEach(o => add(gI(o), o)); (fx.props || []).forEach(o => add(gP(o), o)); (fx.panels || []).forEach(o => add(base, o));
-  // 가로·세로를 따로 바꾸면(사용자) 판·선반은 그만큼 늘어나고, 제품은 모양이 찌그러지지 않게 작은 쪽 비율로 키워 그 자리 가운데에 놓음
+  // 가로·세로를 따로 바꾸면(사용자) 판·선반·제품 모두 그만큼 늘어남 (제품 사이 간격 없이. 비율 그대로는 Shift)
   const tr = (o, g, item) => {
     const r = raw.get(g.id), kx = g.sx ?? g.s ?? 1, ky = g.sy ?? g.s ?? 1, x = r.x0 + (o.x - r.x0) * kx + (g.dx || 0), y = r.y0 + (o.y - r.y0) * ky + (g.dy || 0);
-    if (!item || Math.abs(kx - ky) < 0.001) return { ...o, x, y, w: o.w * kx, h: (o.h || 0) * ky, _b: g.id };
-    const k = Math.min(kx, ky), w = o.w * k, hh = (o.h || 0) * k;
-    return { ...o, x: x + (o.w * kx - w) / 2, y: y + ((o.h || 0) * ky - hh) / 2, w, h: hh, _b: g.id };
+    return { ...o, x, y, w: o.w * kx, h: (o.h || 0) * ky, _b: g.id }; // 제품도 판·선반과 같이 가로·세로 따로 커짐 (사용자: 작은 쪽 비율로 키우니 제품 사이에 간격이 생겼음)
   };
   return { ...fx, items: (fx.items || []).map(o => tr(o, gI(o), true)), props: (fx.props || []).map(o => tr(o, gP(o))), panels: (fx.panels || []).map(o => tr(o, base)), _blocks: [base, ...bl] };
 }
