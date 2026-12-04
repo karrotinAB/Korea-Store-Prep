@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261204b';
+const APP_VER = '20261204c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1609,8 +1609,34 @@ function editNoteText(block, n, el) {
   tx.focus(); const r = document.createRange(); r.selectNodeContents(tx); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r);
   const stop = e => e.stopPropagation();
   tx.addEventListener('pointerdown', stop); tx.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') tx.blur(); });
-  tx.addEventListener('input', () => { n.text = tx.innerText.replace(/\n$/, ''); const ta = block._bar?.querySelector('.nb-text'); if (ta) ta.value = n.text; saveNotes(block); });
+  tx.addEventListener('input', e => { n.text = tx.innerText.replace(/\n$/, ''); autoSizeText(block, n); const ta = block._bar?.querySelector('.nb-text'); if (ta) ta.value = n.text; if (!e.isComposing) saveNotes(block); });
+  tx.addEventListener('compositionend', () => saveNotes(block));
   tx.addEventListener('blur', () => { tx.contentEditable = 'false'; el.classList.remove('editing'); renderNotes(block); }, { once: true });
+}
+/* 글상자 크기 = 글 길이에 맞게 (사용자: 글자 크기는 그대로, 네모가 커지고 작아짐). 글·글자 크기를 바꿀 때만 (불러올 때는 안 바꿈 → 예전 메모 그대로)
+   왼쪽 위 모서리는 제자리. 한 줄이 TEXT_MAX_W보다 길면 줄바꿈하고 세로로 늘어남.
+   모서리 점으로 직접 크기를 바꾼 글상자(n.fixW)는 가로는 그대로, 세로만 글이 다 보이게 늘림 */
+const TEXT_MAX_W = 420;
+function autoSizeText(block, n) {
+  const layer = $('.anno', block); if (!layer || n.t !== 'text') return false;
+  const fs = n.fs || 14, pad = 16 + (n.border ? 4 : 0), padV = 4 + (n.border ? 4 : 0);
+  const m = h('div', { class: 'nt-tx', style: `position:absolute;left:-9999px;top:0;visibility:hidden;display:block;width:auto;height:auto;white-space:pre;font-weight:700;font-size:${fs}px` });
+  m.textContent = (n.text || '') + (/\n$/.test(n.text || '') || !n.text ? '\u200b' : '');
+  layer.append(m);
+  let w, hh;
+  if (n.fixW) { m.style.whiteSpace = 'pre-wrap'; m.style.width = Math.max(1, n.w - pad) + 'px'; w = n.w; hh = Math.max(n.h, Math.ceil(m.scrollHeight) + padV); }
+  else {
+    const nat = Math.ceil(m.scrollWidth) + 2;
+    if (nat + pad > TEXT_MAX_W) { m.style.whiteSpace = 'pre-wrap'; m.style.width = (TEXT_MAX_W - pad) + 'px'; w = TEXT_MAX_W; }
+    else w = Math.max(30, nat + pad);
+    hh = Math.max(16, Math.ceil(m.scrollHeight) + padV);
+  }
+  m.remove();
+  if (w === n.w && hh === n.h) return false;
+  n.w = w; n.h = hh;
+  const el = layer.querySelector(`.nt[data-id="${n.id}"]`);
+  if (el) { el.style.width = w + 'px'; el.style.height = hh + 'px'; }
+  return true;
 }
 // 글상자: 상자 크기는 그대로 두고, 글이 넘치면 글자를 줄여서 맞춤 (화면에 보일 때만 잴 수 있음)
 function fitText(el, fs) {
@@ -1658,7 +1684,7 @@ function startNoteDrag(e, block, n, mode) {
         n.x = x0; n.y = y0; n.w = x1 - x0; n.h = y1 - y0;
         n.crop = { x: (x0 - ox) / fw, y: (y0 - oy) / fh, w: (x1 - x0) / fw, h: (y1 - y0) / fh };
       } else {
-      n.w = w; n.h = hh;
+      n.w = w; n.h = hh; if (n.t === 'text' && horiz) n.fixW = true; // 직접 가로를 정한 글상자는 가로 그대로 (세로만 글에 맞춰 늘어남)
       n.x = west ? o.x + o.w - w : o.x;
       n.y = north ? o.y + o.h - hh : o.y;
       }
@@ -1680,6 +1706,7 @@ function startNoteDrag(e, block, n, mode) {
 function addNote(block, n) {
   n.id = uid();
   block._notes.push(n);
+  if (n.t === 'text') autoSizeText(block, n); // 새 글상자도 글에 맞게
   saveNotes(block); selectNote(block, n.id);
 }
 function removeNote(block, id) {
@@ -1758,7 +1785,7 @@ function renderNoteBar(block) {
   if (!n) { box.append(h('span', { class: 'mut' }, '메모를 누르면 색·채우기를 바꿀 수 있어요. Shift(또는 Ctrl)+클릭으로 여러 개 골라 복사(Ctrl+C)·붙여넣기(Ctrl+V)해요.'),
     block._notes.length > 1 ? h('button', { class: 'btn small ghost', onclick: () => { block._msel = new Set(block._notes.map(x => x.id)); block._sel = block._notes.at(-1).id; noteSaveBlock = block; setEdActive(block._fx); renderNotes(block); renderNoteBar(block); } }, `이 페이지 메모 모두 고르기 (${block._notes.length}개)`) : '',
     pasteBtn); return; }
-  const set = (patch) => { Object.assign(n, patch); rememberNoteStyle(n); saveNotes(block); renderNotes(block); renderNoteBar(block); };
+  const set = (patch) => { Object.assign(n, patch); if (n.t === 'text' && ('fs' in patch || 'border' in patch)) autoSizeText(block, n); rememberNoteStyle(n); saveNotes(block); renderNotes(block); renderNoteBar(block); };
   const lab = t => h('span', { class: 'nb-l' }, t);
   const sel = (v, opts, on) => { const s = h('select', { class: 'nb-sel' }, ...opts.map(([k, t]) => h('option', { value: k }, t))); s.value = String(v); s.onchange = () => on(s.value); return s; };
   if (n.t === 'box') box.append(
@@ -1770,7 +1797,7 @@ function renderNoteBar(block) {
     const ta = h('textarea', { class: 'nb-text', rows: 2 });
     ta.value = n.text || '';
     const onText = e => {
-      n.text = ta.value; // 상자 크기는 그대로 (넘치면 글자가 작아짐)
+      n.text = ta.value; autoSizeText(block, n); // 상자 크기 = 글에 맞게 (사용자)
       const tx = block.querySelector(`.anno .nt[data-id="${n.id}"] .nt-tx`); // 메모 전체를 다시 그리면 버벅여서 그 글만 바꿈 (사용자)
       if (tx) { tx.textContent = n.text; tx.style.fontSize = (n.fs || 14) + 'px'; fitText(tx, n.fs || 14); } else renderNotes(block);
       if (!e?.isComposing) saveNotes(block); // 한글 조합 중엔 화면만 바꾸고, 글자가 완성되면 저장
@@ -1802,7 +1829,8 @@ function renderNoteBar(block) {
         else { const sw = r === 90 || r === 270, uw = (sw ? n.h : n.w) / c.w, uh = (sw ? n.w : n.h) / c.h, cx = n.x + n.w / 2, cy = n.y + n.h / 2; n.w = sw ? uh : uw; n.h = sw ? uw : uh; n.x = cx - n.w / 2; n.y = cy - n.h / 2; }
         delete n.crop; saveNotes(block); renderNotes(block); renderNoteBar(block); } }, '자르기 없애기') : '');
   }
-  if (n.t === 'text') box.append(h('span', { class: 'mut nb-tip' }, '네 모서리 점을 끌어 상자 크기를 바꿔요. 글이 넘치면 글자가 자동으로 작아져요.'));
+  if (n.t === 'text' && n.fixW) box.append(h('button', { class: 'btn small ghost', onclick: () => { delete n.fixW; autoSizeText(block, n); saveNotes(block); renderNotes(block); renderNoteBar(block); } }, '↔ 글에 맞게'));
+  if (n.t === 'text') box.append(h('span', { class: 'mut nb-tip' }, n.fixW ? '가로는 직접 정한 크기 그대로, 글이 늘면 세로로 늘어나요.' : '글을 쓰면 상자가 글 길이에 맞게 커지고 작아져요 (글자 크기는 그대로). 점을 끌어 가로를 직접 정할 수도 있어요.'));
   box.append(h('span', { class: 'nb-sp' }),
     n.t !== 'img' ? h('button', { class: 'btn small ghost', onclick: () => { const c = structuredClone(n); delete c.id; if (c.t === 'arrow') { c.x1 += 20; c.y1 += 20; c.x2 += 20; c.y2 += 20; } else { c.x += 20; c.y += 20; } addNote(block, c); } }, '복제') : '', // null이면 'null' 글자가 보였음
     h('button', { class: 'btn small', title: 'Ctrl+C', onclick: () => copyNotes(block) }, '📄 복사'), ...(pasteBtn ? [pasteBtn] : []), // 붙여넣을 게 없으면 'null' 글자가 보였음
