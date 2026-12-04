@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261203b';
+const APP_VER = '20261204a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3700,13 +3700,12 @@ async function applyRegrab(pog, plan) {
       items: pg.items, props: pg.props, panels: pg.panels, board: pg.board || null, src: pg.src || null, outsideItems: [],
       mdName: pg.mdName, teamName: pg.teamName, bayNo: pg.bayNo, bayCount: pg.bayCount,
       itemCount: pg.itemCount, shelfCount: pg.shelfCount, pipeCount: pg.pipeCount,
-      itemZ: Object.fromEntries(Object.entries(o.itemZ || {}).filter(([k]) => keep.has(k))),
+      // '대체'와 같게 (사용자: 한꺼번에 최신으로 했더니 예전 묶음·원래 매대 크기가 남아 매대가 찢어져 보였음) → 그 페이지에서 나눈 묶음·원래 매대 옮김/크기·자르기·앞뒤 순서는 지우고 POG 사이트 모양 그대로
+      itemZ: {}, blocks: [], base: null, frame: null, cut: null,
       regrabbedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: me(),
     };
-    { const kp = keepPasted(o, pg); // 붙여넣은 매대(포맥스 그림 등)는 남김. 그 페이지 안에서 나눈 묶음은 예전처럼 정리
-      const fresh = new Set(pg.items.map(x => String(x.id))), ownBl = (o.blocks || []).filter(bk => !kp?.blocks.includes(bk)).map(bk => ({ ...bk, items: (bk.items || []).filter(id => fresh.has(String(id))) })).filter(bk => (bk.items || []).length || (bk.props || []).length);
-      if (kp) Object.assign(patch, { items: [...pg.items, ...kp.items], props: [...pg.props, ...kp.props], itemZ: { ...patch.itemZ, ...kp.itemZ }, frame: o.frame || kp.frame });
-      if (kp || (o.blocks || []).length) patch.blocks = [...ownBl, ...(kp?.blocks || [])]; }
+    { const kp = keepPasted(o, pg); // 붙여넣은 매대(포맥스 그림 등)는 남김
+      if (kp) Object.assign(patch, { items: [...pg.items, ...kp.items], props: [...pg.props, ...kp.props], blocks: kp.blocks, itemZ: kp.itemZ, frame: kp.frame }); }
     // 선반/파이프: 손대지 않았을 때만 새 수로
     if (!o.spManual && (JSON.stringify(spRowsRaw(o)) === JSON.stringify(autoSp(o.shelfCount, o.pipeCount)) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
     await put(() => b.update(doc(db, 'pogs', pog.id, 'fixtures', o.id), patch));
