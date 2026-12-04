@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261204a';
+const APP_VER = '20261204b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3512,6 +3512,8 @@ function openRegrab(hintFx) {
     h('div', { class: 'rg-opts' },
       h('button', { class: 'rg-opt', disabled: !canRep, onclick: () => { close(); grabPaste('replace', cur); } },
         h('b', {}, '↻ 대체하기'), h('span', {}, canRep ? `지금 보고 있는 페이지 '${displayName(cur)}'를 새로 읽은 매대로 바꿔요. 매대명·매대 타입·고리·이외집기·메모 상자는 그대로예요.` : '바꿀 매대 페이지를 먼저 보고 눌러주세요 (표지·추가 페이지는 바꿀 수 없어요).')),
+      h('button', { class: 'rg-opt', onclick: () => { close(); grabPaste('multi', null); } },
+        h('b', {}, '↻ 여러 페이지 대체하기'), h('span', {}, '새로 읽은 매대마다 바꿀 페이지를 골라 한꺼번에 대체해요. 대체하기와 똑같이 POG 사이트 모양 그대로 들어와요.')),
       h('button', { class: 'rg-opt', onclick: () => { close(); grabPaste('add', null); } },
         h('b', {}, '+ 추가하기'), h('span', {}, '새로 읽은 매대를 맨 뒤에 새 페이지로 넣어요.'))),
     h('p', { class: 'mut rg-auto' }, h('a', { href: '#', onclick: e => { e.preventDefault(); close(); openRegrabAuto(hintFx); } }, '고유번호로 여러 매대를 한꺼번에 최신으로 바꾸기 (예전 방식)'))));
@@ -3522,7 +3524,7 @@ function grabPaste(mode, target) {
   const ta = h('textarea', { class: 'import-ta', placeholder: '여기에 붙여넣기 (Ctrl+V)' });
   const go = h('button', { class: 'btn primary' }, '다음');
   const close = modal(h('div', {},
-    h('h3', {}, mode === 'replace' ? `대체하기 · '${displayName(target)}'` : '매대 추가하기'),
+    h('h3', {}, mode === 'replace' ? `대체하기 · '${displayName(target)}'` : mode === 'multi' ? '여러 페이지 대체하기' : '매대 추가하기'),
     h('ol', { class: 'steps' },
       h('li', {}, 'POG 사이트에서 매대 보기 화면(여러 개면 매대 목록에서 체크)을 열고 북마크(🐥 POG 가져오기 (국내))를 누르세요.'),
       h('li', {}, "'복사하기'를 누르고 아래 칸에 붙여넣으세요.")),
@@ -3540,7 +3542,7 @@ function grabPaste(mode, target) {
     if (!cands.length) { toast('제품이 있는 매대가 없어요'); return; }
     const warn = data.storeCode && pog.storeCode && String(data.storeCode) !== String(pog.storeCode)
       ? `매장이 달라요. 붙여넣은 데이터: ${data.storeName} (${data.storeCode}) / 이 POG: ${pog.storeName} (${pog.storeCode})` : teamWarn(pog, data);
-    close(); grabChoose(mode, target, cands, warn);
+    close(); if (mode === 'multi') grabMulti(cands, warn); else grabChoose(mode, target, cands, warn);
   };
 }
 // 다른 팀 매대가 섞여 있으면 알려줌 (국내: POG 하나 = 팀 하나)
@@ -3588,13 +3590,15 @@ function grabChoose(mode, target, cands, warn) {
    붙여넣은 묶음 = pasted 표시가 있거나, 묶음 안 제품·집기가 새로 읽은 매대에 하나도 없는 것(예전에 붙인 것). 그 페이지 안에서 나눈 묶음은 새 매대와 같은 제품이라 예전처럼 새로 */
 function keepPasted(o, pg) {
   const fresh = new Set([...(pg.items || []), ...(pg.props || [])].map(x => String(x.id)));
-  const bl = (o.blocks || []).filter(b => { const ids = [...(b.items || []), ...(b.props || [])].map(String); return ids.length && (b.pasted || ids.every(id => !fresh.has(id))); });
+  // 예전에 붙인 것(pasted 표시 없음)은 제품 id뿐 아니라 제품코드도 새 매대에 하나도 없을 때만 (사용자: 그 페이지에서 나눈 묶음이 POG 사이트 id가 바뀌면 붙인 것으로 잘못 남아 찢어져 보였음)
+  const fCodes = new Set((pg.items || []).map(x => String(x.code || '')).filter(Boolean)), codeOf = new Map((o.items || []).map(x => [String(x.id), String(x.code || '')]));
+  const bl = (o.blocks || []).filter(b => { const ids = [...(b.items || []), ...(b.props || [])].map(String); return ids.length && (b.pasted || (ids.every(id => !fresh.has(id)) && (b.items || []).every(id => !fCodes.has(codeOf.get(String(id)) || '')))); });
   if (!bl.length) return null;
   const iIds = new Set(bl.flatMap(b => (b.items || []).map(String))), pIds = new Set(bl.flatMap(b => (b.props || []).map(String)));
   const items = (o.items || []).filter(x => iIds.has(String(x.id))), props = (o.props || []).filter(x => pIds.has(String(x.id)));
   return { blocks: bl, items, props, itemZ: Object.fromEntries(Object.entries(o.itemZ || {}).filter(([k]) => iIds.has(k))), frame: cvBox({ items: pg.items, props: pg.props, panels: pg.panels }) };
 }
-async function replaceWithGrab(pog, o, pg) {
+async function replaceWithGrab(pog, o, pg, { ug = null, quiet = false } = {}) {
   await flushWrites();
   const patch = {
     mdidx: pg.mdidx, mdName: pg.mdName, teamName: pg.teamName, bayNo: pg.bayNo, bayCount: pg.bayCount,
@@ -3605,10 +3609,77 @@ async function replaceWithGrab(pog, o, pg) {
   const kp = keepPasted(o, pg); // 붙여넣은 매대(포맥스 그림 등)는 남김
   if (kp) Object.assign(patch, { items: [...pg.items, ...kp.items], props: [...pg.props, ...kp.props], blocks: kp.blocks, itemZ: kp.itemZ, frame: kp.frame });
   if (!o.spManual && (JSON.stringify(spRowsRaw(o)) === JSON.stringify(autoSp(o.shelfCount, o.pipeCount)) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
-  track(pog.id, o.id, Object.keys(patch), undoGroup());
+  track(pog.id, o.id, Object.keys(patch), ug || undoGroup());
   await updateDoc(doc(db, 'pogs', pog.id, 'fixtures', o.id), { ...patch, regrabbedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: me() });
   const t = catName(pg.teamName); if (t && !(pog.teams || []).includes(t)) updateDoc(doc(db, 'pogs', pog.id), { teams: arrayUnion(t) }).catch(() => { });
-  toast(`'${displayName(o)}' 페이지를 '${candName(pg)}' 매대로 바꿨어요`);
+  if (!quiet) toast(`'${displayName(o)}' 페이지를 '${candName(pg)}' 매대로 바꿨어요`);
+}
+/* 여러 페이지 대체하기 (사용자: 대체하기를 여러 매대 한꺼번에. 고유번호 방식은 이상하게 가져올 때가 있음)
+   새로 읽은 매대(칸)마다 바꿀 페이지를 고름. 처음 고른 값 = 같은 고유번호·같은 칸 번호 → 같은 고유번호 → 제품코드가 가장 많이 겹치는 페이지(30% 이상), 없으면 '안 바꿈'.
+   한 페이지를 두 번 고르면 막음. 적용 = 페이지마다 replaceWithGrab(대체하기와 같음), '맨 뒤에 추가'는 addGrabPages. Ctrl+Z 한 번에 대체한 페이지 모두 되돌림 */
+function grabMulti(cands, warn) {
+  const pog = state.currentPog, pages = sortedFx().filter(x => x.kind !== 'free');
+  const NONE = '', ADD = '__add';
+  const codes = fx => new Set((fx.items || []).map(it => String(it.code || '')).filter(Boolean));
+  const overlap = (a, b) => { const A = codes(a), B = codes(b); if (!A.size || !B.size) return 0; let n = 0; A.forEach(c => { if (B.has(c)) n++; }); return n / Math.max(A.size, B.size); };
+  const used = new Set();
+  const guess = p => {
+    const free = pages.filter(x => !used.has(x.id));
+    let t = free.find(x => x.mdidx === p.mdidx && (x.bayNo || 1) === (p.bayNo || 1))
+      || (free.filter(x => x.mdidx === p.mdidx).length === 1 ? free.find(x => x.mdidx === p.mdidx) : null);
+    if (!t) { let best = 0; free.forEach(x => { const o = overlap(p, x); if (o > best) { best = o; t = x; } }); if (best < 0.3) t = null; }
+    if (t) used.add(t.id);
+    return t ? t.id : (pages.some(x => x.mdidx === p.mdidx) ? NONE : ADD);
+  };
+  const choice = cands.map(guess);
+  const go = h('button', { class: 'btn primary' }, '');
+  const err = h('p', { class: 'err' });
+  const paint = () => {
+    const ids = choice.filter(c => c && c !== ADD), dup = ids.filter((c, i) => ids.indexOf(c) !== i);
+    rows.forEach((r, i) => r.el.classList.toggle('dup', !!choice[i] && dup.includes(choice[i])));
+    const nRep = ids.length, nAdd = choice.filter(c => c === ADD).length;
+    err.textContent = dup.length ? `같은 페이지를 두 번 골랐어요: ${[...new Set(dup)].map(id => displayName(state.fixtures.get(id))).join(', ')}` : '';
+    go.textContent = `${nRep}장 대체` + (nAdd ? ` · ${nAdd}장 맨 뒤에 추가` : '') + '하기';
+    go.disabled = !!dup.length || !(nRep + nAdd);
+  };
+  const oldTh = id => { const fx = id && id !== ADD ? state.fixtures.get(id) : null; return fx ? buildCanvas(fx, 96, 72, null, { lazy: true }) : h('div', { class: 'rg-none' }, id === ADD ? '새 페이지' : '—'); };
+  const rows = cands.map((p, i) => {
+    const sel = h('select', { class: 'rg-sel' },
+      h('option', { value: NONE }, '— 안 바꿈 —'), h('option', { value: ADD }, '+ 맨 뒤에 새 페이지로 추가'),
+      ...pages.map(x => h('option', { value: x.id }, `${displayName(x)}${x.bayCount > 1 ? ` (${x.bayNo}/${x.bayCount})` : ''} · 제품 ${(x.items || []).length}개`)));
+    sel.value = choice[i];
+    const th2 = h('div', { class: 'rg-th' }, oldTh(choice[i]));
+    sel.onchange = () => { choice[i] = sel.value; th2.replaceChildren(oldTh(sel.value)); paint(); };
+    const el = h('div', { class: 'rg-cand rg-multi' },
+      h('div', { class: 'rg-th' }, buildCanvas(p, 96, 72, null, { lazy: true })),
+      h('div', { class: 'rg-mid' }, h('b', {}, candName(p)), h('div', { class: 'mut' }, `새 제품 ${p.items.length}개 · ${catName(p.teamName)}`), h('div', { class: 'rg-to' }, '→ 바꿀 페이지 ', sel)),
+      th2);
+    return { el };
+  });
+  const close = modal(h('div', {},
+    h('h3', {}, '여러 페이지 대체하기'),
+    warn ? h('p', { class: 'err' }, warn) : null,
+    h('p', { class: 'mut' }, "왼쪽 = 새로 읽은 매대, 오른쪽 = 지금 페이지. 바꿀 페이지가 맞는지 보고 고쳐 주세요. 대체하기와 같아요: 매대명·매대 타입·고리·이외집기·메모 상자는 그대로, 매대 나누기 묶음·옮긴 위치·크기·자르기는 처음 상태로. Ctrl+Z로 한꺼번에 되돌릴 수 있어요."),
+    h('div', { class: 'rg-list' }, ...rows.map(r => r.el)), err,
+    h('div', { class: 'modal-act' }, go)), { wide: true });
+  paint();
+  go.onclick = async () => {
+    go.disabled = true; const t0 = go.textContent;
+    try {
+      const ug = undoGroup(), adds = [];
+      let n = 0;
+      for (let i = 0; i < cands.length; i++) {
+        const c = choice[i]; if (!c) continue;
+        if (c === ADD) { adds.push(cands[i]); continue; }
+        const o = state.fixtures.get(c); if (!o) continue;
+        go.textContent = `대체하는 중… ${++n}`;
+        await replaceWithGrab(pog, o, cands[i], { ug, quiet: true });
+      }
+      if (adds.length) await addGrabPages(pog, adds);
+      toast(`페이지 ${n}장을 대체했어요` + (adds.length ? ` · ${adds.length}장 추가` : ''));
+      close();
+    } catch (e) { toast('대체 실패: ' + (e.code || e.message)); go.disabled = false; go.textContent = t0; }
+  };
 }
 async function addGrabPages(pog, pages) {
   await flushWrites();
