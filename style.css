@@ -1273,6 +1273,6 @@ nav button { padding: 7px 10px; }
 @media print {
   body.printing > :not(#print-root) { display: none !important; }
   body.printing #print-root { display: block; width: 210mm; overflow: hidden; }
-  body.printing #print-root > .page { margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  body.printing #print-root > .page { contain: strict; margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
   body.printing #print-root > .page:last-child { break-after: auto; page-break-after: auto; }
 }
