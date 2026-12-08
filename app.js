@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208q';
+const APP_VER = '20261208r';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -865,7 +865,7 @@ function syncCover(block, pog) {
   t.placeholder = autoCoverTitle(pog) || '매장명';
   if (t !== document.activeElement && t.value !== (pog.coverTitle || '')) t.value = pog.coverTitle || '';
   $('.pf-mgr', block).textContent = pog.manager || '';
-  $('.cover-pog', block).textContent = pogTeam(pog) ? `${pogTeam(pog)} POG` : 'POG'; // 국내: 표지에 팀명
+  $('.cover-pog', block).textContent = pog?._merged ? 'POG 취합본' : pogTeam(pog) ? `${pogTeam(pog)} POG` : 'POG'; // 국내: 표지에 팀명, 취합본은 'POG 취합본' (사용자)
   const s = $('.cover-store', block);
   s.placeholder = pog.storeName || '매장명';
   if (s !== document.activeElement && s.value !== (pog.branchName || '')) s.value = pog.branchName || '';
@@ -982,7 +982,7 @@ function makeThumbs(box, scroller, onActive, tools = null) { // tools = { can(),
         $('.th-no', t).textContent = i + 1;
         t.classList.toggle('need', !!e.need); t.dataset.need = e.need || '';
         $('.th-name', t).textContent = e.fx ? e.name : '';
-        if (!thCv(e.fx)) { let c = $('.th-cover', t); if (!c) $('.th-body', t).replaceChildren(c = h('div', { class: 'th-cover' })); c.innerHTML = ''; c.append(h('b', {}, e.name), e.fx ? h('small', {}, '추가 페이지') : h('b', {}, e.team ? `${e.team} POG` : 'POG')); }
+        if (!thCv(e.fx)) { let c = $('.th-cover', t); if (!c) $('.th-body', t).replaceChildren(c = h('div', { class: 'th-cover' })); c.innerHTML = ''; c.append(h('b', {}, e.name), e.fx ? h('small', {}, '추가 페이지') : h('b', {}, e.team ? (/POG/.test(e.team) ? e.team : `${e.team} POG`) : 'POG')); }
         if (box.children[i] !== t) box.insertBefore(t, box.children[i] || null);
       });
       if (!box.querySelector('.thumb.on') && entries[0]) setActive(entries[0].id);
@@ -2022,7 +2022,7 @@ function groupedPogList(list, rows, activeId, onOpen, onStore = null, q = '') {
     const arrow = h('span', { class: 'pstore-arrow' }, open ? '▾' : '▸');
     const head = h('div', { class: 'pstore pstore-fold', title: '눌러서 펼치기 · 접기', onclick: e => { if (e.target.closest('button')) return; const on = fold.classList.toggle('hidden'); arrow.textContent = on ? '▸' : '▾'; on ? pogOpen.delete(key) : pogOpen.add(key); savePogOpen(); } },
       arrow, h('b', {}, (st && storeName(st)) || pogStore(p0) || '(이름 없음)'), h('span', { class: 'mut' }, ` ${p0.storeCode || ''} · 팀 ${ps.length}개${st?.openDate ? ` · 오픈 ${String(st.openDate).slice(2).replace(/-/g, '.')}` : ''}`),
-      onStore ? h('button', { type: 'button', class: 'btn small ghost pstore-book' + (activeId === '__book_' + p0.storeCode ? ' on' : ''), title: '이 매장 팀별 최종 POG를 도면 매대 순서로 한 권에 (보기 전용)', onclick: () => onStore(p0.storeCode) }, '📚 매장 전체 취합본') : null);
+      onStore ? h('button', { type: 'button', class: 'btn small ghost pstore-book' + (activeId === '__book_' + p0.storeCode ? ' on' : ''), title: '이 매장 팀별 최종 POG를 도면 매대 순서로 한 권에 (보기 전용)', onclick: () => onStore(p0.storeCode) }, '📚 POG 취합본') : null);
     into.append(head, fold);
   }
 }
@@ -5852,7 +5852,7 @@ async function openStoreBook(storeCode) {
   for (const p of state.pogs) { if (p.status !== 'final' || String(p.storeCode) !== String(storeCode)) continue; const o = latest.get(pogTeam(p)); if (!o || ms(p.finalizedAt) > ms(o.finalizedAt)) latest.set(pogTeam(p), p); }
   const ps = [...latest.values()].sort((a, b) => teamNo(a) - teamNo(b) || pogTeam(a).localeCompare(pogTeam(b), 'ko'));
   if (!ps.length) { toast('이 매장에 최종 POG가 없어요'); return; }
-  const book = { ...ps[0], id: '__book_' + storeCode, team: '매장 전체', teams: [], teamName: '', manager: '', _merged: true, status: 'final', finalizedAt: ps.reduce((a, p) => ms(p.finalizedAt) > ms(a) ? p.finalizedAt : a, ps[0].finalizedAt) };
+  const book = { ...ps[0], id: '__book_' + storeCode, team: 'POG 취합본', teams: [], teamName: '', manager: '', _merged: true, status: 'final', finalizedAt: ps.reduce((a, p) => ms(p.finalizedAt) > ms(a) ? p.finalizedAt : a, ps[0].finalizedAt) };
   v.pog = book;
   $('#viewer-empty').classList.add('hidden'); $('#viewer-body').classList.remove('hidden');
   $('#v-pog-online .split').classList.add('list-off');
@@ -5872,12 +5872,30 @@ async function openStoreBook(storeCode) {
     all.forEach((f, i) => { f.order = i + 1; delete f.merged; delete f.mergedInto; });
     v.fixtures = all; v.bookInfo = { teams: ps.length, linked: all.filter(f => rk(f) != null).length, hasSeq: !!ord.length };
     renderViewer();
+    bookLoaded(book); // 불러오기 끝나면 알림 (사용자)
   } catch (e) { if (v.pog === book) $('#vw-pages').innerHTML = `<div class="mut pad">취합본을 만들지 못했어요: ${e.code || e.message}</div>`; }
+}
+// 취합본 불러오기 완료 알림 (사용자: 'POG 불러오기 완료'): 페이지를 다 만든 뒤 제품 사진까지(불러오거나 못 불러온 것 모두) 끝나면 팝업 + 제목 옆 표시. 사진을 기다리는 동안은 제목 옆에 'n / m'
+async function bookLoaded(book) {
+  const v = state.viewer, same = () => v.pog === book, badge = h('span', { class: 'book-load' }), title = $('#vw-title');
+  const show = t => { if (!same()) return; badge.textContent = t; if (!badge.isConnected) title.append(' ', badge); };
+  const imgs = $$('#vw-pages img'), wait = imgs.filter(i => !(i.complete && i.naturalWidth) && !i.dataset.failed);
+  if (wait.length) {
+    let left = wait.length; show(`⏳ 사진 불러오는 중 ${imgs.length - left} / ${imgs.length}`);
+    await Promise.race([Promise.all(wait.map(i => new Promise(r => { const fin = () => { left--; show(`⏳ 사진 불러오는 중 ${imgs.length - left} / ${imgs.length}`); r(); }; i.addEventListener('load', fin, { once: true }); i.addEventListener('gaveup', fin, { once: true }); }))), new Promise(r => setTimeout(r, 180000))]);
+  }
+  if (!same()) return;
+  const bad = $$('#vw-pages .cv-noimg').length, pages = $$('#vw-pages .page').length - 1;
+  badge.classList.add('ok'); show('✅ POG 불러오기 완료');
+  modal(h('div', { class: 'book-done' }, h('h3', {}, '✅ POG 불러오기 완료'),
+    h('p', {}, `${pogStore(book)} POG 취합본 · 페이지 ${pages}장`),
+    bad ? h('p', { class: 'mut' }, `사진 ${bad}장은 불러오지 못해서 제품명·코드로 나와요.`) : null,
+    h('p', { class: 'mut' }, '이제 PDF·PPT 저장을 눌러도 돼요.')));
 }
 function renderViewer() {
   const v = state.viewer; if (!v.pog?.status) return;
   const bk = v.pog._merged ? v.bookInfo : null;
-  $('#vw-title').textContent = bk ? `${pogStore(v.pog)} · 매장 전체 취합본 (팀 ${bk.teams}개 최종본 · 보기 전용)${bk.hasSeq ? '' : ' · 온라인 도면 번호가 없어 팀 순서'}`
+  $('#vw-title').textContent = bk ? `${pogStore(v.pog)} · POG 취합본 (팀 ${bk.teams}개 최종본 · 보기 전용)${bk.hasSeq ? '' : ' · 온라인 도면 번호가 없어 팀 순서'}`
     : `${pogTitle(v.pog)} · 최종 ${fmtDate(v.pog.finalizedAt)}${v.pog.manager ? ' · ' + v.pog.manager : ''}`;
   const wrap = $('#vw-pages'); wrap.innerHTML = '';
   const pogV = v.pog;
