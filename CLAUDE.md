@@ -210,3 +210,4 @@ Global Opening Prep의 CLAUDE.md 8장을 보면 된다. 여기서는 **국내판
 - **캐릭터 그림 = TEST POG 칸 앞만 (사용자)**: `img/folder-duck.png`(`.pstore-ic`)를 매장 이름 앞에서 빼고 'TEST POG' 칸 제목 앞에 (🧪 대신). 오픈 예정·오픈 완료는 그대로 🗓·✅.
 - **TEST POG 그림 = 글자 앞 한 줄 (사용자)**: `.psec-head`를 flex로(그림 `.pstore-ic`가 block이라 줄이 나뉘었음).
 
+- **오픈 예정 칸 그림 = 외계인 (사용자)**: '오픈 예정' 제목 앞 🗓 대신 `img/sec-alien.png`(사용자가 준 외계인·별 그림에서 말풍선 글자·하늘색 바탕을 빼고 투명하게, 358×203, `.pstore-ic` 19px).
