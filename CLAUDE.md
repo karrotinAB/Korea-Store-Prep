@@ -211,3 +211,4 @@ Global Opening Prep의 CLAUDE.md 8장을 보면 된다. 여기서는 **국내판
 - **TEST POG 그림 = 글자 앞 한 줄 (사용자)**: `.psec-head`를 flex로(그림 `.pstore-ic`가 block이라 줄이 나뉘었음).
 
 - **오픈 예정 칸 그림 = 외계인 (사용자)**: '오픈 예정' 제목 앞 🗓 대신 `img/sec-alien.png`(사용자가 준 외계인·별 그림에서 말풍선 글자·하늘색 바탕을 빼고 투명하게, 358×203, `.pstore-ic` 19px).
+- **오픈 완료 칸도 외계인 그림 (사용자)**: '오픈 완료' 제목 앞 ✅ 대신 `img/sec-alien.png`.
