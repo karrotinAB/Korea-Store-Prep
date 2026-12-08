@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208d';
+const APP_VER = '20261208e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1520,7 +1520,7 @@ $('#ed-empty').onclick = openEmptyPages;
 /* ---------- 메모: 네모 박스 · 글상자 · 화살표 · 사진 ----------
    fixture.notes = [{ id, t:'box'|'circle'|'text'|'arrow'|'img', ... }]  좌표는 A4 페이지 안의 px
    글상자 글자(text)는 2.2 번역에서 id로 언어별 번역을 붙임 */
-const NOTE_COLORS = ['#e60012', '#f7931e', '#ffd400', '#2e9e5b', '#00a0e9', '#7b4fd6', '#222222', '#ffffff'];
+const NOTE_COLORS = ['#e60012', '#f7931e', '#ffd400', '#2e9e5b', '#0033ff', '#7b4fd6', '#222222', '#ffffff'];
 const uid = () => Math.random().toString(36).slice(2, 9);
 const rgba = (hex, a) => { const n = parseInt((hex || '#000000').slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
 // 새 메모는 마지막으로 고른 서식(색·배경·테두리·크기·굵기)을 그대로 씀 (사용자: 서식 유지). 이 컴퓨터 브라우저에 기억
