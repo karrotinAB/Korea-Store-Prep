@@ -1243,6 +1243,10 @@ nav button { padding: 7px 10px; }
 .anno .nt-rim { fill: none; stroke: transparent; stroke-width: 14; pointer-events: none; }
 .anno.edit .nt-rim { pointer-events: stroke; cursor: move; }
 .pdl-all { position: sticky; top: 0; z-index: 2; background: #fff; border-bottom: 1px solid var(--line); }
-.pdone-head { cursor: pointer; user-select: none; margin-top: 14px; padding: 8px 6px; border-top: 2px solid var(--line); background: #eef7ef; border-radius: 8px; }
-.pdone-head:hover { background: #e2f1e4; }
-.pdone-list { padding-left: 6px; }
+.psec-head { cursor: pointer; user-select: none; margin-top: 12px; padding: 8px 6px; border-radius: 8px; border-left: 4px solid #999; background: #f4f4f6; }
+.psec-head:first-child { margin-top: 0; }
+.psec-head:hover { filter: brightness(.97); }
+.psec-soon { border-left-color: #e8262d; background: #fff1f1; }
+.psec-test { border-left-color: #2e9e5b; background: #eef7ef; }
+.psec-done { border-left-color: #888; background: #eeeeee; }
+.psec-list { padding-left: 6px; }
