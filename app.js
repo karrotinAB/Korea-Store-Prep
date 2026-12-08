@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208u';
+const APP_VER = '20261208v';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3033,6 +3033,12 @@ async function printPages(container, pog, diag = false) {
   const notes = [];
   const mq = matchMedia('print'), onMq = () => { if (diag && mq.matches) notes.push(pdfDiag(root, '인쇄 화면으로 바뀔 때')); };
   const onBefore = () => { if (diag) notes.push(pdfDiag(root, '인쇄 직전')); };
+  let snap = '';
+  if (diag) { // 진단 파일 = 지금 인쇄할 모양 그대로 (스크립트 빼고) → 받아서 같은 모양으로 다시 인쇄해 보려고
+    try { const d = document.documentElement.cloneNode(true); d.querySelectorAll('script').forEach(x => x.remove());
+      const src = [...root.querySelectorAll('input, textarea')], dst = [...d.querySelectorAll('#print-root input, #print-root textarea')];
+      src.forEach((x, i) => { const c = dst[i]; if (!c) return; if (c.tagName === 'TEXTAREA') c.textContent = x.value; else c.setAttribute('value', x.value); });
+      snap = '<!doctype html>\n' + d.outerHTML; } catch (e) { snap = 'ERR ' + e; } }
   if (diag) { notes.push(pdfDiag(root, '화면(인쇄 전)')); mq.addEventListener?.('change', onMq); window.addEventListener('beforeprint', onBefore); }
   let back = false;
   const putBack = () => { if (back) return; back = true; window.removeEventListener('afterprint', putBack);
@@ -3040,7 +3046,7 @@ async function printPages(container, pog, diag = false) {
       const txt = `ver ${APP_VER} · ${navigator.userAgent}\n\n` + notes.map(n => JSON.stringify(n, null, 1)).join('\n\n');
       setTimeout(() => modal(h('div', {}, h('h3', {}, '🔍 PDF 진단 결과'), h('p', { class: 'se-help' }, '이 창을 캡처하거나 아래 [복사]를 눌러 보내 주세요.'),
         h('textarea', { readonly: true, style: 'width:100%;height:50vh;font:12px monospace' }, txt),
-        h('div', { class: 'modal-act' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(txt).then(() => toast('복사했어요')) }, '복사'))), { wide: true }), 0); } moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
+        h('div', { class: 'modal-act' }, h('button', { class: 'btn', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([snap + '\n<!--DIAG\n' + txt + '\n-->'], { type: 'text/html' })), download: 'pdf-diag.html' }); document.body.append(a); a.click(); a.remove(); } }, '📥 진단 파일 저장'), ' ', h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(txt).then(() => toast('복사했어요')) }, '복사'))), { wide: true }), 0); } moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
   window.addEventListener('afterprint', putBack);
   try { window.print(); } finally { setTimeout(putBack, 500); }
 }
