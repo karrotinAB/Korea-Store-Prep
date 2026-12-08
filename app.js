@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208s';
+const APP_VER = '20261208t';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2979,7 +2979,7 @@ async function deleteDrawingAll(storeId) {
 }
 // 수정 기록도 지움 (규칙상 POG팀·VMD팀 등은 못 지움 → 그냥 남김)
 async function dropLogs(path) { try { const s = await getDocs(collection(db, ...path, 'logs')); await deleteDocs(s.docs.map(d => d.ref)); } catch { } }
-$('#ed-pdf').onclick = () => printPages($('#ed-pages'), state.currentPog);
+$('#ed-pdf').onclick = () => savePdf($('#ed-pages'), state.currentPog);
 
 /* ---------- PDF (인쇄) ---------- */
 async function printPages(container, pog) {
@@ -3027,6 +3027,7 @@ const canPpt = () => ['pog', 'admin'].includes(state.level);
 // 도구 파일은 이 사이트 lib/ 폴더에 같이 둠 (바깥 CDN에서 못 불러오는 일이 있어서 · 사용자). pptxgenjs 3.12.0 · html2canvas 1.4.1 (MIT)
 const PPT_URL = 'lib/pptxgen.bundle.js';
 const H2C_URL = 'lib/html2canvas.min.js';
+const JSPDF_URL = 'lib/jspdf.umd.min.js'; // jsPDF 2.5.1 (MIT) — PDF 저장을 인쇄 창 없이 파일로 (사용자)
 const loadScript = (url, name) => new Promise((ok, no) => {
   if (window[name]) return ok(window[name]);
   const sc = h('script', { src: url }); sc.onload = () => ok(window[name]); sc.onerror = () => no(new Error('PPT 도구를 불러오지 못했어요. 인터넷 연결을 확인해주세요.'));
@@ -3050,14 +3051,18 @@ async function inlineImgs(container) {
   await Promise.all(imgs.map(async i => { const d = await conv(i.currentSrc || i.src); if (d) { back.push([i, i.src]); i.src = d; } else bad++; }));
   return { bad, restore: () => back.forEach(([i, src]) => { i.src = src; }) };
 }
-async function savePpt(container, pog) {
+// PDF 저장 (사용자: 인쇄 창의 'PDF로 저장'은 배율이 기본값이어도 종이의 2/3 크기로 나옴 → 인쇄 창을 안 거침)
+// PPT 저장과 같은 방법으로 페이지마다 그림 한 장을 찍어 A4 세로 한 쪽에 꽉 차게 → PDF 파일을 바로 내려받음. 그림 속 글자는 고르거나 찾을 수 없음
+const savePdf = (container, pog) => savePpt(container, pog, true);
+async function savePpt(container, pog, asPdf = false) {
   if (!pog) return;
   const pages = $$('.page-block .page', container);
   if (!pages.length) { toast('저장할 페이지가 없어요'); return; }
   let restore = null, z0 = null;
   try {
-    toast('PPT 만드는 중… (사진 불러오기)');
-    const [H2C, PPT] = await Promise.all([loadScript(H2C_URL, 'html2canvas'), loadScript(PPT_URL, 'PptxGenJS')]);
+    const KIND = asPdf ? 'PDF' : 'PPT';
+    toast(`${KIND} 만드는 중… (사진 불러오기)`);
+    const [H2C, PPT] = await Promise.all([loadScript(H2C_URL, 'html2canvas'), asPdf ? loadScript(JSPDF_URL, 'jspdf').then(m => m.jsPDF) : loadScript(PPT_URL, 'PptxGenJS')]);
     // 사진 다 불러오기 (PDF 저장과 같게)
     retryBroken(container, true);
     const imgs = $$('img', container); imgs.forEach(i => { i.loading = 'eager'; });
@@ -3066,10 +3071,11 @@ async function savePpt(container, pog) {
     const inl = await inlineImgs(container); restore = inl.restore;
     // PC 화면 축소(zoom .8)를 잠깐 끄고 찍음 (그림이 어긋나지 않게)
     z0 = document.documentElement.style.zoom; document.documentElement.style.zoom = '1';
-    const ppt = new PPT(); ppt.defineLayout({ name: 'A4P', width: 8.27, height: 11.69 }); ppt.layout = 'A4P';
-    ppt.title = pogTitle(pog);
+    const ppt = asPdf ? null : new PPT(); if (ppt) { ppt.defineLayout({ name: 'A4P', width: 8.27, height: 11.69 }); ppt.layout = 'A4P'; ppt.title = pogTitle(pog); }
+    const pdf = asPdf ? new PPT({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }) : null;
+    if (pdf) pdf.setProperties({ title: fileName(pog, 'POG') });
     for (let k = 0; k < pages.length; k++) {
-      toast(`PPT 만드는 중… ${k + 1} / ${pages.length}쪽`);
+      toast(`${KIND} 만드는 중… ${k + 1} / ${pages.length}쪽`);
       const orig = $$('input, textarea, select', pages[k]).filter(o => !o.closest('.no-print') || o.closest('.page')); // 찍을 때 빠지는 칸은 빼고 (복제본과 순서를 맞춤)
       const cv = await H2C(pages[k], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
         // 입력칸은 그림으로 찍으면 글자가 잘려서, 찍을 때만 같은 모양의 글자 칸으로 바꿈
@@ -3092,16 +3098,17 @@ async function savePpt(container, pog) {
         }); },
         // 페이지 안 편집용 버튼(+ 고리 추가 등)은 빼지 않고 안 보이게만 → 자리가 그대로라 메모 위치가 화면과 같음 (사용자: 메모가 아래로 내려갔음)
         ignoreElements: el => el.classList && ((el.classList.contains('no-print') && !el.closest?.('.page')) || el.classList.contains('fb-badge') || el.classList.contains('cv-blk') || el.classList.contains('log-btn')) });
+      if (pdf) { if (k) pdf.addPage('a4', 'portrait'); pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297, undefined, 'FAST'); cv.width = cv.height = 0; await new Promise(r => setTimeout(r)); continue; } // A4(210×297mm)에 꽉 차게
       const sl = ppt.addSlide(); sl.addImage({ data: cv.toDataURL('image/jpeg', 0.92), x: 0, y: 0, w: 8.27, h: 11.69 });
       if (pog.status !== 'final') sl.addText(`작성 중 · ${fmtDate(new Date())}`, { x: 5.6, y: 0.08, w: 2.55, h: 0.32, align: 'center', fontFace: 'Malgun Gothic', fontSize: 11, bold: true, color: 'E53935', fill: { color: 'FFFFFF' }, line: { color: 'E53935', width: 1 } }); // 최종본이 아닌 걸 알 수 있게
     }
     document.documentElement.style.zoom = z0; z0 = null;
     restore(); restore = null;
-    const blob = await ppt.write({ outputType: 'blob' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: fileName(pog, 'POG', 'pptx') });
+    const blob = pdf ? pdf.output('blob') : await ppt.write({ outputType: 'blob' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: fileName(pog, 'POG', pdf ? 'pdf' : 'pptx') });
     document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
-    toast(`PPT를 저장했어요 · ${pages.length}쪽` + (inl.bad ? ` · 사진 ${inl.bad}장은 사진 서버가 막아서 빠졌을 수 있어요` : ''));
-  } catch (e) { alert('PPT를 만들지 못했어요: ' + (e.message || e)); }
+    toast(`${KIND}를 저장했어요 · ${pages.length}쪽` + (inl.bad ? ` · 사진 ${inl.bad}장은 사진 서버가 막아서 빠졌을 수 있어요` : ''));
+  } catch (e) { alert(`${asPdf ? 'PDF' : 'PPT'}를 만들지 못했어요: ` + (e.message || e)); }
   finally { if (z0 !== null) document.documentElement.style.zoom = z0; restore?.(); }
 }
 $('#ed-ppt').onclick = () => savePpt($('#ed-pages'), state.currentPog);
@@ -6042,7 +6049,7 @@ async function fbDelete(n) {
   if (!confirm('이 피드백을 지울까요?')) return;
   try { await deleteDoc(doc(db, 'pogs', fb.pog.id, 'feedback', n.id)); toast('지웠어요'); } catch (e) { alert('지우지 못했어요: ' + (e.code || e.message)); }
 }
-$('#fb-pdf').onclick = () => printPages($('#fb-pages'), fb.pog);
+$('#fb-pdf').onclick = () => savePdf($('#fb-pages'), fb.pog);
 // POG 만들기에서 이 POG의 피드백 보기
 /* 다른 POG에서 메모 가져오기 (사용자: 신규 매장 POG에 예전 매장 POG의 메모·첨부 사진을 매대명으로 짝지어 복사).
    짝 = 같은 제품코드가 겹치는 정도(70%) + 매대명 비슷한 정도(30%). 메모는 같은 자리에, 지금 메모에 더해서. 사진 파일은 두 POG가 같이 씀(shared). Ctrl+Z로 되돌림 */
@@ -6147,7 +6154,7 @@ $('#vw-find').addEventListener('input', () => { clearTimeout(vwFindT); vwFindT =
 $('#vw-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vwFind(e.shiftKey ? -1 : 1); } });
 $('#vw-find-next').onclick = () => vwFind(1);
 $('#vw-find-prev').onclick = () => vwFind(-1);
-$('#vw-pdf').onclick = () => printPages($('#vw-pages'), state.viewer.pog);
+$('#vw-pdf').onclick = () => savePdf($('#vw-pages'), state.viewer.pog);
 // 온라인 POG: 헤더 누르면 도면 위치 창 (제품 찾기와 같은 빨간 칸·화살표)
 function showFxDrawing(f, fx) {
   const box = h('div', { class: 'fd-dw vw-dwpop' }, h('div', { class: 'mut' }, '도면 불러오는 중…'));
