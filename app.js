@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208a';
+const APP_VER = '20261208b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1518,13 +1518,13 @@ function openEmptyPages() {
 $('#ed-empty').onclick = openEmptyPages;
 
 /* ---------- 메모: 네모 박스 · 글상자 · 화살표 · 사진 ----------
-   fixture.notes = [{ id, t:'box'|'text'|'arrow'|'img', ... }]  좌표는 A4 페이지 안의 px
+   fixture.notes = [{ id, t:'box'|'circle'|'text'|'arrow'|'img', ... }]  좌표는 A4 페이지 안의 px
    글상자 글자(text)는 2.2 번역에서 id로 언어별 번역을 붙임 */
 const NOTE_COLORS = ['#e60012', '#f7931e', '#ffd400', '#2e9e5b', '#00a0e9', '#7b4fd6', '#222222', '#ffffff'];
 const uid = () => Math.random().toString(36).slice(2, 9);
 const rgba = (hex, a) => { const n = parseInt((hex || '#000000').slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
 // 새 메모는 마지막으로 고른 서식(색·배경·테두리·크기·굵기)을 그대로 씀 (사용자: 서식 유지). 이 컴퓨터 브라우저에 기억
-const NOTE_STYLE_KEYS = { box: ['color', 'fill', 'alpha', 'bw'], text: ['bg', 'color', 'border', 'fs'], arrow: ['color', 'bw'] };
+const NOTE_STYLE_KEYS = { box: ['color', 'fill', 'alpha', 'bw'], circle: ['color', 'fill', 'alpha', 'bw'], text: ['bg', 'color', 'border', 'fs'], arrow: ['color', 'bw'] };
 const noteStyle = (() => { try { return JSON.parse(localStorage.getItem('noteStyle') || '{}') || {}; } catch { return {}; } })();
 function rememberNoteStyle(n) {
   const keys = NOTE_STYLE_KEYS[n.t]; if (!keys) return;
@@ -1534,6 +1534,7 @@ function rememberNoteStyle(n) {
 const NOTE_NEW = {
   box: () => ({ t: 'box', x: 120, y: 320, w: 240, h: 120, color: '#e60012', fill: false, alpha: 0.3, bw: 3, ...noteStyle.box }),
   text: () => ({ t: 'text', x: 150, y: 360, w: 170, h: 30, text: '메모', bg: '#ffffff', color: '#222222', border: '', fs: 14, ...noteStyle.text }), // 글상자 처음 배경 = 흰색 (사용자)
+  circle: () => ({ t: 'circle', x: 140, y: 300, w: 200, h: 160, color: '#e60012', fill: false, alpha: 0.3, bw: 3, ...noteStyle.circle }), // 동그라미 (사용자)
   arrow: () => ({ t: 'arrow', x1: 220, y1: 330, x2: 360, y2: 420, color: '#2e9e5b', bw: 3, ...noteStyle.arrow }),
 };
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -1601,7 +1602,14 @@ function renderNotes(block) {
     }
     const st = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;` + (n.t === 'img' && n.ang ? `transform:rotate(${n.ang}deg);` : ''); // 사진 회전 (사용자: 손잡이로 돌리기)
     let el;
-    if (n.t === 'box') el = h('div', { class: 'nt nt-box', style: st + `border:${n.bw || 3}px solid ${n.color};background:${n.fill ? rgba(n.color, n.alpha ?? 0.3) : 'transparent'}` });
+    if (n.t === 'box' || n.t === 'circle') { // 네모·동그라미 (사용자: 안쪽은 비워 두고 테두리만 잡히게 → 안에 있는 글상자·제품을 누를 수 있음)
+      const b = n.bw || 3, g = b / 2, round = n.t === 'circle';
+      el = h('div', { class: 'nt nt-box nt-shape' + (round ? ' nt-circle' : ''), style: st + `border:${b}px solid ${n.color};background:${n.fill ? rgba(n.color, n.alpha ?? 0.3) : 'transparent'}` });
+      const rim = svgEl('svg', { class: 'nt-svg nt-rim-svg', style: `left:${-b}px;top:${-b}px;width:${n.w}px;height:${n.h}px` });
+      rim.append(round ? svgEl('ellipse', { class: 'nt-rim', cx: n.w / 2, cy: n.h / 2, rx: Math.max(1, n.w / 2 - g), ry: Math.max(1, n.h / 2 - g) })
+        : svgEl('rect', { class: 'nt-rim', x: g, y: g, width: Math.max(1, n.w - b), height: Math.max(1, n.h - b) }));
+      el.append(rim);
+    }
     else if (n.t === 'text') el = h('div', { class: 'nt nt-text', style: st + `background:${n.bg || 'transparent'};color:${n.color || '#222'};border:${n.border ? '2px solid ' + n.border : '0'}` },
       h('div', { class: 'nt-tx', style: `font-size:${n.fs || 14}px` }, n.text || '')); // 글은 안쪽 칸에 (모서리 점이 잘리지 않게)
     else if (n.t === 'img') { // 자른 사진(n.crop = 원래 사진에서 보이는 부분 x·y·w·h, 0~1)은 넘치는 부분을 숨김. 자르는 중엔 원래 사진 전체를 흐리게
@@ -1789,6 +1797,7 @@ function buildNoteBar(block) {
   return h('div', { class: 'nbar no-print' },
     h('div', { class: 'nb-add' }, h('span', { class: 'mut' }, '메모 추가'),
       h('button', { class: 'btn small', onclick: () => addNote(block, NOTE_NEW.box()) }, '▭ 네모'),
+      h('button', { class: 'btn small', onclick: () => addNote(block, NOTE_NEW.circle()) }, '◯ 동그라미'),
       h('button', { class: 'btn small', onclick: () => addNote(block, NOTE_NEW.text()) }, '✎ 글상자'),
       h('button', { class: 'btn small', onclick: () => addNote(block, NOTE_NEW.arrow()) }, '↗ 화살표'),
       h('button', { class: 'btn small', onclick: () => file.click() }, '🖼 사진'), file),
@@ -1820,7 +1829,7 @@ function renderNoteBar(block) {
   const set = (patch) => { Object.assign(n, patch); if (n.t === 'text' && ('fs' in patch || 'border' in patch)) autoSizeText(block, n); rememberNoteStyle(n); saveNotes(block); renderNotes(block); renderNoteBar(block); };
   const lab = t => h('span', { class: 'nb-l' }, t);
   const sel = (v, opts, on) => { const s = h('select', { class: 'nb-sel' }, ...opts.map(([k, t]) => h('option', { value: k }, t))); s.value = String(v); s.onchange = () => on(s.value); return s; };
-  if (n.t === 'box') box.append(
+  if (n.t === 'box' || n.t === 'circle') box.append(
     lab('색'), swatches(n.color, c => set({ color: c || n.color })),
     h('label', { class: 'nb-chk' }, h('input', { type: 'checkbox', checked: !!n.fill, onchange: e => set({ fill: e.target.checked }) }), ' 채우기'),
     n.fill ? sel(n.alpha ?? 0.3, [['0.25', '연하게'], ['0.5', '중간'], ['1', '진하게']], v => set({ alpha: Number(v) })) : '',
