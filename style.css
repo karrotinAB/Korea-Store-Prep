@@ -1258,3 +1258,5 @@ nav button { padding: 7px 10px; }
 .home-ship { position: absolute; left: 50.284%; top: 28.943%; width: 8.393%; height: auto; animation: home-float 3.2s ease-in-out infinite; transform-origin: 50% 60%; }
 @keyframes home-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-13%) rotate(2deg); } }
 @media (prefers-reduced-motion: reduce) { .home-ship { animation: none; } }
+.psec-plan { border-left-color: #7b4ff0; background: #f3effe; }
+.psec-plus { color: #7b4ff0; font-size: 15px; font-weight: 900; line-height: 1; } /* 기획매대 칸 (사용자) */

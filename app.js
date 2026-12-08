@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208o';
+const APP_VER = '20261208p';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -159,8 +159,11 @@ function pageMgrs(fx, team) {
   return { rs, part, part2, lead };
 }
 // 머리줄 오른쪽: 팀명 + 담당자 최대 3명 (담당자 1·2 + 팀장 · 사용자)
-const phCatEl = fx => { const t = teamLine(fx, fx._cat ?? fx.teamName); return h('div', { class: 'ph-cat' + (t.length > 34 ? ' many' : '') }, t); }; // 담당자가 많으면(키덜트) 글자를 작게
-function teamLine(fx, team) {
+// 기획실 담당자 이름 지우기 (사용자: 신규 POG 가져온 뒤 나중에 지울 수 있게) — POG 전체(pog.noMgr) 또는 페이지마다(fx.noMgr). 팀 이름만 남음, 다시 보이게 하면 그대로
+const mgrHidden = (fx, pog) => !!(fx?.noMgr || (fx?._pog || pog || state.viewer?.pog || state.currentPog)?.noMgr);
+const phCatEl = (fx, pog) => { const t = teamLine(fx, fx._cat ?? fx.teamName, pog); return h('div', { class: 'ph-cat' + (t.length > 34 ? ' many' : '') }, t); }; // 담당자가 많으면(키덜트) 글자를 작게
+function teamLine(fx, team, pog) {
+  if (mgrHidden(fx, pog)) return catName(team);
   const t = catName(team), { part, part2, lead } = pageMgrs(fx, team);
   let ppl = [...new Set([part, part2].filter(x => x && x !== lead))].slice(0, 2); // 팀장은 맨 뒤
   // 키덜트팀은 팀원 모두 (사용자). 목록 순서대로, 팀장은 맨 뒤. 직접 '팀장만'(__none)을 고른 페이지는 그대로
@@ -410,7 +413,7 @@ const savePog = (pogId, f, v) => { track(pogId, '__pog', [f], `__pog|${f}`); que
    같은 칸을 계속 고치면 4초 동안 모아서 한 줄 (처음 값 → 마지막 값). 같으면 안 남김 */
 const LOG_F = {
   headerName: '매대명', fixtureType: '매대 타입', hookType: '고리타입', hookCount: '고리 갯수', sp: '선반/파이프', shelfPipe: '선반/파이프',
-  extras: '이외집기', otherFixtures: '기타 메모', noInfo: '집기 칸 없애기', manager: '담당자', notes: '메모 상자', itemZ: '제품 앞뒤', order: '페이지 순서', merged: '매대 붙이기',
+  extras: '이외집기', otherFixtures: '기타 메모', noInfo: '집기 칸 없애기', noMgr: '기획실 담당자 이름 지우기', manager: '담당자', notes: '메모 상자', itemZ: '제품 앞뒤', order: '페이지 순서', merged: '매대 붙이기',
   mergedInto: '붙인 곳', drawingRef: '도면 매대 연결', items: '제품', props: '집기', coverTitle: '표지 제목', hooks: '고리타입/갯수', cat: '카테고리',
   memo: '메모', crop: '저장 구역', tr: '번역', groups: '매대명 묶음', outsideItems: '매대 밖 제품', area: '평수',
   blocks: '매대 나누기 묶음', cut: '매대 자르기', base: '원래 매대 위치·크기', info: '집기 정보 칸', mdName: 'POG 사이트 매대', teamName: '카테고리(팀명)',
@@ -1117,7 +1120,7 @@ function buildPage(fx, pog, { editable, onItem, L = LABELS_KO }) {
       field('headerName', h('input', { class: 'ph-name', placeholder: origName(fx) || '매대명',
         onclick: e => { if (editable && !e.target.value) openHeaderPicker(pog, fx); } })), // 비어 있으면 누를 때 도면이 뜸
       editable ? h('button', { class: 'ph-dw no-print', type: 'button', title: '도면에서 매대를 골라 헤더에 넣어요', onclick: () => openHeaderPicker(pog, fx) }, '📐 도면에서 고르기') : null,
-      phCatEl(fx)),
+      phCatEl(fx, pog)),
     isCounter(fx) ? h('div', { class: 'pb' }, h('div', { class: 'pcanvas' }, buildCanvas(fx, CANVAS_W + 208, CANVAS_H, onItem, { blockUI: editable && !(fx._parts), noCut: state.crop?.id === fx.id && !state.crop.bid, noBlockCut: state.crop?.id === fx.id ? state.crop.bid || null : null })))
     : h('div', { class: 'pb' + (fx.infoH ? ' info-h' : '') },
       h('div', { class: 'pcanvas' }, buildCanvas(fx, fx.infoH ? CANVAS_HW : CANVAS_W, fx.infoH ? CANVAS_HH : CANVAS_H, onItem, { blockUI: editable && !(fx._parts), noCut: state.crop?.id === fx.id && !state.crop.bid, noBlockCut: state.crop?.id === fx.id ? state.crop.bid || null : null })),
@@ -1386,7 +1389,7 @@ function buildFreePage(fx, pog, { editable, field, L = LABELS_KO, box, onItem })
       editable ? h('button', { class: 'ph-dw no-print', type: 'button', title: '도면에서 매대를 골라 제목에 넣어요', onclick: () => openHeaderPicker(pog, fx) }, '📐 도면에서 고르기') : null,
       // 팀명(카테고리): 있는 것 중에서만 고름 (사용자) — 사전 '팀명' + 이 POG에 있는 팀명
       editable ? field('teamName', h('select', { class: 'ph-cat ph-cat-sel', title: '팀명(카테고리) 고르기' }, ...teamOptions(fx.teamName).map(t => h('option', { value: t }, t || '팀명 고르기'))))
-        : phCatEl(fx)),
+        : phCatEl(fx, pog)),
     body,
     h('div', { class: 'pf1' }, L.mgr + ' ', h('span', { class: 'pf-mgr' }), editable ? mgrSelect(fx, pog) : null),
     h('div', { class: 'pf2' }, h('span', { class: 'pf-branch' })));
@@ -1917,7 +1920,7 @@ function syncPage(block, fx, pog) {
   $('.pf-mgr', block).textContent = fx.manager || pog.manager || ''; // 페이지마다 다른 담당자를 정할 수 있음 (비우면 POG 담당자)
   const ms = $('.pf-mgr-sel', block); if (ms) fillMgrSelect(ms, fx, pog);
   $('.pf-branch', block).textContent = footStore(pog);
-  { const pc = $('.ph > div.ph-cat', block); if (pc) { pc.textContent = teamLine(fx, fx._cat ?? fx.teamName); pc.classList.toggle('many', pc.textContent.length > 34); } } // 팀별 담당자
+  { const pc = $('.ph > div.ph-cat', block); if (pc) { pc.textContent = teamLine(fx, fx._cat ?? fx.teamName, pog); pc.classList.toggle('many', pc.textContent.length > 34); } } // 팀별 담당자
   if (!pendingKey(`${fx.id}|itemZ`)) applyItemZ(block, fx);
   const spBox = block.querySelector('.page .sp-list'), spNow = spRows(fx);
   if (spBox && !spBox.contains(document.activeElement) && !pendingKey(`${fx.id}|sp`) && JSON.stringify(spNow) !== JSON.stringify(block._sp)) {
@@ -1995,8 +1998,8 @@ function groupedPogList(list, rows, activeId, onOpen, onStore = null, q = '') {
   // 세 칸으로 (사용자): 오픈 예정(오픈일이 오늘이거나 뒤) · TEST POG(매장 등록에 오픈일이 없는 매장) · 오픈 완료(오픈일 다음 날부터)
   // 오픈 예정은 처음에 펼침, 나머지는 접힘. 펼치고 접은 것은 브라우저에 기억(pogOpen '__sec_…'). 검색 중이거나 지금 연 POG가 들어 있으면 저절로 펼침
   const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const secOf = ps => { const o = openOf(ps); return !o ? 'test' : o < today ? 'done' : 'soon'; };
-  const SECS = [['soon', '오픈 예정', true], ['done', '오픈 완료', false], ['test', 'TEST POG', false]]; // TEST POG는 맨 아래 (사용자)
+  const secOf = ps => { const k = storeKind(storeForPog(ps[0]), ps[0]); if (k) return k; const o = openOf(ps); return !o ? 'test' : o < today ? 'done' : 'soon'; }; // 매장 구분(TEST·기획매대)이 먼저 (사용자)
+  const SECS = [['soon', '오픈 예정', true], ['done', '오픈 완료', false], ['plan', '기획매대', false], ['test', 'TEST POG', false]]; // TEST POG는 맨 아래 (사용자), 기획매대는 따로 (사용자)
   const boxes = {};
   for (const [k, title, def] of SECS) {
     const mine = sorted.filter(ps => secOf(ps) === k); if (!mine.length) continue;
@@ -2007,7 +2010,7 @@ function groupedPogList(list, rows, activeId, onOpen, onStore = null, q = '') {
       const hid = box.classList.toggle('hidden'); arrow.textContent = hid ? '▸' : '▾';
       pogOpen.delete('__sec_' + k); pogOpen.delete('__secx_' + k); pogOpen.add((hid ? '__secx_' : '__sec_') + k);
       try { localStorage.setItem('pogOpen', JSON.stringify([...pogOpen])); } catch { } } },
-      arrow, k === 'test' ? h('img', { class: 'pstore-ic', src: 'img/folder-duck.png', alt: '' }) : h('img', { class: 'pstore-ic', src: 'img/sec-alien.png', alt: '' }), h('b', {}, title), h('span', { class: 'mut' }, ` 매장 ${mine.length}개`)), box); // 캐릭터 그림은 TEST POG 칸 앞에만 (사용자)
+      arrow, k === 'test' ? h('img', { class: 'pstore-ic', src: 'img/folder-duck.png', alt: '' }) : k === 'plan' ? h('span', { class: 'psec-plus' }, '✚') : h('img', { class: 'pstore-ic', src: 'img/sec-alien.png', alt: '' }), h('b', {}, title), h('span', { class: 'mut' }, ` 매장 ${mine.length}개`)), box); // 캐릭터 그림은 TEST POG 칸 앞에만 (사용자)
     boxes[k] = box;
   }
   for (const ps of sorted) {
@@ -2769,6 +2772,11 @@ function renderSidePanel() {
       nodes.push(sec('대표 POG 담당자', h('p', { class: 'se-help' }, '모든 페이지 아래 \'POG 담당자\'에 들어가요. 페이지마다 다르면 그 페이지 아래 칸에서 따로 고를 수 있어요.'), ms,
         names.length ? null : h('p', { class: 'se-help' }, '담당자 목록이 비어 있어요. 관리자가 계정 관리에서 POG 담당자를 넣어야 해요.')));
     }
+    if (ed) { // 기획실 담당자 이름 지우기 (사용자) — 모든 페이지 머리줄에서 담당자 이름을 빼고 팀 이름만
+      const setNo = v => { savePog(pog.id, 'noMgr', v); pog.noMgr = v; for (const [fid, b2] of state.pageEls) { const f2 = state.fixtures.get(fid); if (f2 && fid !== '__cover') syncPage(b2, state.edComposed?.get(fid) || f2, pog); } renderSidePanel(); toast(v ? '모든 페이지에서 기획실 담당자 이름을 지웠어요' : '기획실 담당자 이름을 다시 보여줘요'); };
+      nodes.push(sec('팀 담당자', h('p', { class: 'se-help' }, pog.noMgr ? '이 POG는 모든 페이지 머리줄에 팀 이름만 보여요 (기획실 담당자 이름 지움).' : '모든 페이지 머리줄 오른쪽의 기획실 담당자 이름을 한꺼번에 지울 수 있어요. 팀 이름은 남아요. 다시 보이게 할 수도 있어요.'),
+        h('div', { class: 'se-btns' }, pog.noMgr ? btn('👤 담당자 이름 다시 보이기', () => setNo(false)) : btn('🗑 모든 페이지 담당자 이름 지우기', () => { if (confirm('모든 페이지 머리줄에서 기획실 담당자 이름을 지울까요? (팀 이름은 남아요, 나중에 다시 보이게 할 수 있어요)')) setNo(true); }, 'ghost'))));
+    }
     const emp = emptyPages();
     if (ed) nodes.push(sec('페이지', h('div', { class: 'se-btns' }, btn('+ 표지 뒤에 빈 페이지 추가', () => addFreePage(pog.id, (sortedFx()[0]?.order ?? 0) - 1)),
       emp.length ? btn(`🧹 제품 없는 매대 페이지 지우기 (${emp.length}장)`, () => deleteEmptyPages(pog.id), 'danger') : null)));
@@ -2824,7 +2832,11 @@ function renderSidePanel() {
       sel2.value = fx.mdMgr2 || '';
       const put = (f, el) => { saveFx(pog.id, fx.id, f, el.value, `${fx.id}|${f}`); fx[f] = el.value; const b2 = state.pageEls.get(fx.id); if (b2) syncPage(b2, fx, pog); renderSidePanel(); };
       sel.onchange = () => put('mdMgr', sel); sel2.onchange = () => put('mdMgr2', sel2);
-      nodes.push(sec('팀 담당자 (머리줄 오른쪽 · 팀장 포함 최대 3명)', pm.rs.length ? h('div', {}, h('label', { class: 'se-lab' }, '담당자 1'), sel, h('label', { class: 'se-lab' }, '담당자 2'), sel2, h('p', { class: 'se-help' }, '팀장은 자동으로 들어가요.')) : h('p', { class: 'se-help' }, `'${catName(team) || '팀 없음'}' 팀 담당자가 목록에 없어요.`),
+      const hideP = ed ? h('div', { class: 'se-btns' }, pog.noMgr ? null : fx.noMgr
+        ? btn('👤 이 페이지 담당자 이름 다시 보이기', () => { saveFx(pog.id, fx.id, 'noMgr', false); fx.noMgr = false; const b2 = state.pageEls.get(fx.id); if (b2) syncPage(b2, fx, pog); renderSidePanel(); })
+        : btn('🗑 이 페이지 담당자 이름 지우기', () => { saveFx(pog.id, fx.id, 'noMgr', true); fx.noMgr = true; const b2 = state.pageEls.get(fx.id); if (b2) syncPage(b2, fx, pog); renderSidePanel(); }, 'ghost')) : null;
+      if (mgrHidden(fx, pog)) nodes.push(sec('팀 담당자 (머리줄 오른쪽 · 팀장 포함 최대 3명)', h('p', { class: 'se-help' }, pog.noMgr ? '이 POG는 기획실 담당자 이름을 지웠어요 (팀 이름만). 표지 오른쪽 패널에서 다시 보이게 할 수 있어요.' : '이 페이지는 기획실 담당자 이름을 지웠어요 (팀 이름만).'), hideP));
+      else nodes.push(sec('팀 담당자 (머리줄 오른쪽 · 팀장 포함 최대 3명)', hideP, pm.rs.length ? h('div', {}, h('label', { class: 'se-lab' }, '담당자 1'), sel, h('label', { class: 'se-lab' }, '담당자 2'), sel2, h('p', { class: 'se-help' }, '팀장은 자동으로 들어가요.')) : h('p', { class: 'se-help' }, `'${catName(team) || '팀 없음'}' 팀 담당자가 목록에 없어요.`),
         canEdit('pog-make') ? h('div', { class: 'se-btns' }, btn('👥 팀별 담당자 목록 고치기', openTeamMgrs, 'ghost')) : null));
     }
     if (ed) nodes.push(sec('페이지', h('div', { class: 'se-btns' },
@@ -3907,6 +3919,15 @@ $('#ed-regrab').onclick = () => openRegrab(null);
    stores/{id}: code(지점코드 = POG 사이트 매장코드), branch(지점명), openDate(오픈 예정일). 도면은 drawings/{같은 id}
    (국내용: 파트너 이름 칸은 없앰 · 사용자. 예전에 넣은 partner는 지점명이 비었을 때만 씀) */
 const storeName = st => st ? (st.branch || st.partner || '').trim() : '';
+// 매장 구분 (사용자): '' 자동(오픈일대로 오픈 예정·오픈 완료, 오픈일 없으면 TEST) · test = TEST 매장(도면 없이 POG만) · plan = 기획매대(따로 칸, 도면 없이 POG만)
+// 매장 등록 '구분' 칸(stores.kind). 칸을 아직 안 고른 매장은 아래 이름·코드로 (사용자가 정해 준 매장)
+const TEST_STORES = ['수유점(구)', '천호현대점', '천호점(구)'], PLAN_STORES = ['172301'];
+function storeKind(st, p) {
+  if (st?.kind) return st.kind === 'auto' ? '' : st.kind;
+  if (PLAN_STORES.includes(String(st?.code || p?.storeCode || '').trim())) return 'plan';
+  const n = [storeName(st), p && pogStore(p)].filter(Boolean).map(x => String(x).replace(/\s+/g, ''));
+  return n.some(x => TEST_STORES.some(t => x.includes(t))) ? 'test' : '';
+}
 const storeForPog = pog => pog && (state.stores.find(x => x.id === pog.storeId) || state.stores.find(x => String(x.code).trim() === String(pog.storeCode || '').trim()));
 // 도면 문서에 매장 정보 (매장 계정은 매장 목록을 못 읽어서 이름도 같이 둠)
 const dwStoreInfo = st => ({ storeCode: st?.code || '', storeName: storeName(st), branch: storeName(st) });
@@ -3945,7 +3966,7 @@ function renderStores() {
   const body = $('#st-body'); if (!body) return;
   const ed = canEdit('stores');
   body.innerHTML = '';
-  if (!state.stores.length) { body.append(h('tr', {}, h('td', { colspan: 6, class: 'mut pad' }, '등록된 매장이 없어요.'))); return; }
+  if (!state.stores.length) { body.append(h('tr', {}, h('td', { colspan: 7, class: 'mut pad' }, '등록된 매장이 없어요.'))); return; }
   for (const st of state.stores) {
     const inp = (f, type = 'text') => {
       const el = h('input', { type, value: st[f] || '', disabled: !ed });
@@ -3959,7 +3980,11 @@ function renderStores() {
     const d = state.dwMap.get(st.id);
     const fin = d && dwFinalNo(d);
     const pogs = state.pogs.filter(p => String(p.storeCode) === String(st.code));
-    body.append(h('tr', {}, h('td', {}, inp('code')), h('td', {}, inp('branch')), h('td', {}, inp('openDate', 'date')),
+    const kSel = h('select', { disabled: !ed, title: 'TEST·기획매대 매장은 POG 목록에서 따로 칸에 들어가요 (도면 없이 POG만 써도 돼요)' },
+      h('option', { value: 'auto' }, '일반 (오픈일대로)'), h('option', { value: 'test' }, 'TEST 매장'), h('option', { value: 'plan' }, '기획매대'));
+    kSel.value = storeKind(st) || 'auto';
+    kSel.addEventListener('change', async () => { await updateDoc(doc(db, 'stores', st.id), { kind: kSel.value, updatedAt: serverTimestamp(), updatedBy: me() }); toast('수정했어요'); });
+    body.append(h('tr', {}, h('td', {}, inp('code')), h('td', {}, inp('branch')), h('td', {}, inp('openDate', 'date')), h('td', {}, kSel),
       h('td', { class: 'st-dw' }, d?.latestNo ? `ver.${d.latestNo}${fin ? ` · ★ver.${fin}` : ''}${d.area ? ` · ${d.area}평` : ''}` : '없음'),
       h('td', { class: 'st-dw' }, pogs.length ? `${pogs.length}개${pogs.some(p => p.status === 'final') ? ' (최종 있음)' : ''}` : '없음'),
       // 매장 삭제는 관리자만 (규칙도 같음). 이 매장의 POG·도면도 함께 지움 (deleteStoreAll)
