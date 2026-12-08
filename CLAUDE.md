@@ -208,3 +208,5 @@ Global Opening Prep의 CLAUDE.md 8장을 보면 된다. 여기서는 **국내판
 - **POG 목록 세 칸 (사용자, '오픈 완료 칸'을 바꿈)**: `groupedPogList`가 매장을 '🗓 오픈 예정'(오픈일이 오늘이거나 뒤) · '🧪 TEST POG'(매장 등록에 오픈일이 없는 매장) · '✅ 오픈 완료'(오픈일 다음 날부터) 칸(`.psec-head`·`.psec-list`)으로. 오픈 예정은 처음에 펼침, 나머지는 접힘, 펼침/접힘은 `pogOpen`의 '__sec_칸'·'__secx_칸'으로 기억. 검색 중·지금 연 POG가 든 칸은 저절로 펼침.
 - **TEST POG 칸 맨 아래 (사용자)**: 칸 순서 = 오픈 예정 → 오픈 완료 → TEST POG.
 - **캐릭터 그림 = TEST POG 칸 앞만 (사용자)**: `img/folder-duck.png`(`.pstore-ic`)를 매장 이름 앞에서 빼고 'TEST POG' 칸 제목 앞에 (🧪 대신). 오픈 예정·오픈 완료는 그대로 🗓·✅.
+- **TEST POG 그림 = 글자 앞 한 줄 (사용자)**: `.psec-head`를 flex로(그림 `.pstore-ic`가 block이라 줄이 나뉘었음).
+

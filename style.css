@@ -1250,3 +1250,4 @@ nav button { padding: 7px 10px; }
 .psec-test { border-left-color: #2e9e5b; background: #eef7ef; }
 .psec-done { border-left-color: #888; background: #eeeeee; }
 .psec-list { padding-left: 6px; }
+.psec-head { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; } /* TEST POG 그림이 글자 앞 한 줄에 (사용자) */
