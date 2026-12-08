@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208y';
+const APP_VER = '20261208z';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -413,7 +413,7 @@ const savePog = (pogId, f, v) => { track(pogId, '__pog', [f], `__pog|${f}`); que
    같은 칸을 계속 고치면 4초 동안 모아서 한 줄 (처음 값 → 마지막 값). 같으면 안 남김 */
 const LOG_F = {
   headerName: '매대명', fixtureType: '매대 타입', hookType: '고리타입', hookCount: '고리 갯수', sp: '선반/파이프', shelfPipe: '선반/파이프',
-  extras: '이외집기', otherFixtures: '기타 메모', noInfo: '집기 칸 없애기', noMgr: '기획실 담당자 이름 지우기', manager: '담당자', notes: '메모 상자', itemZ: '제품 앞뒤', order: '페이지 순서', merged: '매대 붙이기',
+  extras: '이외집기', otherFixtures: '기타 메모', spMemo: '선반/파이프 메모', noInfo: '집기 칸 없애기', noMgr: '기획실 담당자 이름 지우기', manager: '담당자', notes: '메모 상자', itemZ: '제품 앞뒤', order: '페이지 순서', merged: '매대 붙이기',
   mergedInto: '붙인 곳', drawingRef: '도면 매대 연결', items: '제품', props: '집기', coverTitle: '표지 제목', hooks: '고리타입/갯수', cat: '카테고리',
   memo: '메모', crop: '저장 구역', tr: '번역', groups: '매대명 묶음', outsideItems: '매대 밖 제품', area: '평수',
   blocks: '매대 나누기 묶음', cut: '매대 자르기', base: '원래 매대 위치·크기', info: '집기 정보 칸', mdName: 'POG 사이트 매대', teamName: '카테고리(팀명)',
@@ -1158,7 +1158,7 @@ const ftShow = block => block?.querySelector('.ft-split')?._show?.();
 const infoSide = (box, field, L, editable) => h('div', { class: 'pside' },
   box(L.type, ftSplit(field('fixtureType', h('input', { type: 'hidden' })), editable)),
   box(L.hook, h('div', { class: 'hook-list' })),
-  box(L.sp, h('div', { class: 'sp-list' })),
+  box(L.sp, h('div', { class: 'sp-list' }), field('spMemo', h('textarea', { rows: 2, class: 'ex-memo', placeholder: editable ? '메모 (선택)' : '' }))), // 선반/파이프 메모 (사용자)
   box(L.other, h('div', { class: 'ex-list' }), field('otherFixtures', h('textarea', { rows: 2, class: 'ex-memo', placeholder: editable ? '기타 메모 (선택)' : '' }))));
 function initInfo(block, fx) {
   if (!block.querySelector('.pside')) return block;
@@ -1982,7 +1982,7 @@ function pogListItem(p, active, onClick) {
   return h('div', { class: 'pitem pitem-team' + (active ? ' on' : ''), onclick: onClick },
     h('div', { class: 'pi-top' }, h('b', {}, pogTeam(p) || '(팀 없음)'),
       h('span', { class: 'badge ' + (p.status === 'final' ? 'final' : 'draft') }, p.status === 'final' ? '최종' : '작성 중')),
-    h('div', { class: 'pi-sub one', title: `매대 ${p.fixtureCount || 0}개 · ${fmtDate(p.createdAt)}${p.manager ? ' · ' + p.manager : ''}` }, `매대 ${p.fixtureCount || 0}개 · ${String(fmtDate(p.createdAt)).replace(/^20(\d\d\.)/, '$1')}${p.manager ? ' · ' + p.manager : ''}`)); // 한 줄로 (사용자): 날짜 26.11.17
+    h('div', { class: 'pi-sub one', title: `매대 ${p.fixtureCount || 0}개 · ${fmtDate(p.createdAt)}${p.manager ? ' · ' + p.manager : ''}` }, `매대 ${p.fixtureCount || 0}개 · ${fmtDate(p.createdAt)}${p.manager ? ' · ' + p.manager : ''}`)); // 한 줄로 (사용자): 목록 칸을 넓힘
 }
 // 매장마다 머리줄 + 팀 POG들 (팀 번호 순)
 // 매장 폴더 (사용자: 매장명 기준으로 POG 폴더링). 매장 머리줄을 누르면 펼치고 접음. 펼친 매장은 브라우저에 기억(pogOpen), 검색 중이거나 지금 연 POG의 매장은 저절로 펼침
@@ -2197,7 +2197,7 @@ function edFind(jump = 0) {
 }
 let edFindT = 0;
 $('#ed-find').addEventListener('input', () => { clearTimeout(edFindT); edFindT = setTimeout(() => { ef.hits = []; edFind(1); }, 250); });
-$('#ed-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); edFind(e.shiftKey ? -1 : 1); e.target.blur(); } });
+$('#ed-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); edFind(e.shiftKey ? -1 : 1); } });
 $('#ed-find-mode').addEventListener('change', e => {
   $('#ed-find').placeholder = e.target.value === 'item' ? '제품명·제품코드 찾기' : '매대명(페이지) 찾기';
   ef.hits = []; edFind(1); $('#ed-find').focus();
@@ -6168,7 +6168,7 @@ function vwFind(jump = 0) {
 }
 let vwFindT = 0;
 $('#vw-find').addEventListener('input', () => { clearTimeout(vwFindT); vwFindT = setTimeout(() => { vf.hits = []; vwFind(1); }, 250); });
-$('#vw-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vwFind(e.shiftKey ? -1 : 1); e.target.blur(); } });
+$('#vw-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vwFind(e.shiftKey ? -1 : 1); } });
 $('#vw-find-next').onclick = () => vwFind(1);
 $('#vw-find-prev').onclick = () => vwFind(-1);
 $('#vw-pdf').onclick = () => printPages($('#vw-pages'), state.viewer.pog);
