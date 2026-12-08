@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208w';
+const APP_VER = '20261208x';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2982,46 +2982,44 @@ async function dropLogs(path) { try { const s = await getDocs(collection(db, ...
 $('#ed-pdf').onclick = () => printPages($('#ed-pages'), state.currentPog); // 인쇄 창 PDF (글자 검색 됨 · 사용자)
 
 /* ---------- PDF (인쇄) ---------- */
-// PDF 진단 (사용자: 인쇄 창 'PDF로 저장'이 종이의 2/3 크기로 나오는 원인 찾기) — 인쇄 창을 띄우는 동안 잰 값을 창을 닫은 뒤 보여줌
-function pdfDiag(root, phase) {
-  const px = el => el ? Math.round(el.getBoundingClientRect().width) : null, cs = getComputedStyle(document.documentElement);
-  const pg = root?.querySelector('.page'), pr = pg?.getBoundingClientRect();
-  const out = { 때: phase, 인쇄화면: matchMedia('print').matches, 화면배율: window.devicePixelRatio, 창폭: window.innerWidth, html확대: cs.zoom, body확대: getComputedStyle(document.body).zoom,
-    html폭: document.documentElement.scrollWidth, body폭: document.body.scrollWidth, 페이지칸폭: root ? root.scrollWidth : null, 첫페이지폭: px(pg), 첫페이지확대: pg ? getComputedStyle(pg).zoom : null, 넓은것: [] };
-  const lim = pr ? pr.width + 2 : 800;
-  for (const e of (out.인쇄화면 ? document.querySelectorAll('body *') : root.querySelectorAll('*'))) { // 화면에서는 인쇄할 페이지 안만
-    const st = getComputedStyle(e); if (st.display === 'none') continue;
-    const b = e.getBoundingClientRect(); if (!b.width) continue;
-    const over = pr && e.closest('#print-root') ? Math.max(b.right - pr.right, pr.left - b.left) : b.width - lim;
-    if (b.width > lim || (over > 2 && (st.position === 'fixed' || st.position === 'sticky')) || (e.clientWidth && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX === 'visible'))
-      out.넓은것.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : ''} 폭${Math.round(b.width)} 내용폭${e.scrollWidth} ${st.position}`);
-    if (out.넓은것.length >= 25) break;
-  }
-  return out;
+/* 저장 진행 표시 (사용자: PDF·PPT 저장할 때 사진 몇 장·몇 쪽까지 됐는지) — 화면 아래 가운데 상자, 끝나면 몇 초 뒤 사라짐. 인쇄엔 안 나옴 */
+function saveProg() {
+  let el = $('#save-prog'); if (!el) { el = h('div', { id: 'save-prog' }); document.body.append(el); }
+  clearTimeout(el._t); el.className = ''; el.hidden = false;
+  return {
+    set: (t, n, m) => { el.replaceChildren(h('span', {}, t), m ? h('span', { class: 'sp-bar' }, h('i', { style: `width:${Math.min(100, Math.round(n / m * 100))}%` })) : '', m ? h('b', {}, ` ${n} / ${m}`) : ''); },
+    done: (t, ok = true) => { el.className = ok ? 'ok' : 'bad'; el.replaceChildren(h('span', {}, t)); el._t = setTimeout(() => { el.hidden = true; }, ok ? 5000 : 8000); },
+    close: () => { el.hidden = true; },
+  };
 }
-async function printPages(container, pog, diag = false) {
-  const old = document.title;
-  document.title = fileName(pog || {}, 'POG'); // PDF 저장 이름
-  const done = () => { document.title = old; window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
-  // 아직 안 불러온 사진·실패한 사진: 다시 불러오고, 끝날 때까지(최대 20초) 기다렸다가 인쇄
+// 사진이 다 불러와질 때까지(최대 3분) 기다리며 진행 표시 — 남은 수를 돌려줌
+async function waitImgsProg(container, pr, label) {
   retryBroken(container, true); // 깨진 사진도 한 번 더
   const imgs = $$('img', container);
   imgs.forEach(i => { i.loading = 'eager'; if (i.complete && !i.naturalWidth && i.dataset.src0 && !i.dataset.failed) imgRetry(i); });
   const wait = imgs.filter(i => !(i.complete && i.naturalWidth) && !i.dataset.failed && i.isConnected);
-  if (wait.length) {
-    let left = wait.length;
-    toast(`사진 불러오는 중… (${left}장)`);
-    await Promise.race([
-      Promise.all(wait.map(i => new Promise(r => {
-        const fin = () => { toast(`사진 불러오는 중… (${--left}장 남음)`); r(); };
-        i.addEventListener('load', fin, { once: true }); i.addEventListener('gaveup', fin, { once: true });
-      }))),
-      new Promise(r => setTimeout(r, 180000)), // 취합본처럼 페이지가 많으면 사진이 수천 장이라 20초로는 모자랐음 (사용자: PDF에 제품 사진이 없음) → 최대 3분
-    ]);
-    const still = wait.filter(i => i.isConnected && !(i.complete && i.naturalWidth) && !i.dataset.failed).length;
-    if (still && !confirm(`사진 ${still}장을 아직 불러오는 중이에요.\n지금 인쇄하면 그 사진은 빈칸으로 나와요. 그래도 인쇄할까요?\n(취소하고 잠시 뒤 다시 'PDF 저장'을 누르면 이어서 불러와요)`)) { done(); return; }
-  }
+  if (!wait.length) return 0;
+  const all = imgs.length; let got = all - wait.length;
+  pr.set(`${label} · 사진 불러오는 중`, got, all);
+  await Promise.race([
+    Promise.all(wait.map(i => new Promise(r => {
+      const fin = () => { pr.set(`${label} · 사진 불러오는 중`, ++got, all); r(); };
+      i.addEventListener('load', fin, { once: true }); i.addEventListener('gaveup', fin, { once: true });
+    }))),
+    new Promise(r => setTimeout(r, 180000)), // 취합본처럼 페이지가 많으면 사진이 수천 장 → 최대 3분
+  ]);
+  return wait.filter(i => i.isConnected && !(i.complete && i.naturalWidth) && !i.dataset.failed).length;
+}
+async function printPages(container, pog) {
+  const old = document.title;
+  document.title = fileName(pog || {}, 'POG'); // PDF 저장 이름
+  const done = () => { document.title = old; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  // 아직 안 불러온 사진·실패한 사진: 다시 불러오고, 끝날 때까지(최대 3분) 기다렸다가 인쇄
+  const pr = saveProg();
+  const still = await waitImgsProg(container, pr, 'PDF 저장');
+  if (still && !confirm(`사진 ${still}장을 아직 불러오는 중이에요.\n지금 인쇄하면 그 사진은 빈칸으로 나와요. 그래도 인쇄할까요?\n(취소하고 잠시 뒤 다시 'PDF 저장'을 누르면 이어서 불러와요)`)) { pr.done('PDF 저장을 취소했어요', false); done(); return; }
+  pr.set(`PDF 저장 · 인쇄 창을 여는 중 (${$$('.page', container).length}쪽) — 이제부터는 크롬 인쇄 창이 PDF를 만들어요`);
   const bad = $$('.cv-noimg', container).length;
   if (bad) toast(`사진 ${bad}장은 불러오지 못해서 제품명으로 나와요`);
   // A4에 꽉 차게 (사용자: 취합본 PDF가 종이의 2/3 크기로 나옴) — 화면 어딘가에 A4보다 넓은 것이 있으면 브라우저가 모든 페이지를 줄여 인쇄함.
@@ -3030,25 +3028,11 @@ async function printPages(container, pog, diag = false) {
   const root = h('div', { id: 'print-root' });
   moved.forEach(([pg]) => root.append(pg));
   document.body.append(root); document.body.classList.add('printing');
-  const notes = [];
-  const mq = matchMedia('print'), onMq = () => { if (diag && mq.matches) notes.push(pdfDiag(root, '인쇄 화면으로 바뀔 때')); };
-  const onBefore = () => { if (diag) notes.push(pdfDiag(root, '인쇄 직전')); };
-  let snap = '';
-  if (diag) { // 진단 파일 = 지금 인쇄할 모양 그대로 (스크립트 빼고) → 받아서 같은 모양으로 다시 인쇄해 보려고
-    try { const d = document.documentElement.cloneNode(true); d.querySelectorAll('script').forEach(x => x.remove());
-      const src = [...root.querySelectorAll('input, textarea')], dst = [...d.querySelectorAll('#print-root input, #print-root textarea')];
-      src.forEach((x, i) => { const c = dst[i]; if (!c) return; if (c.tagName === 'TEXTAREA') c.textContent = x.value; else c.setAttribute('value', x.value); });
-      snap = '<!doctype html>\n' + d.outerHTML; } catch (e) { snap = 'ERR ' + e; } }
-  if (diag) { notes.push(pdfDiag(root, '화면(인쇄 전)')); mq.addEventListener?.('change', onMq); window.addEventListener('beforeprint', onBefore); }
   let back = false;
   const putBack = () => { if (back) return; back = true; window.removeEventListener('afterprint', putBack);
-    if (diag) { mq.removeEventListener?.('change', onMq); window.removeEventListener('beforeprint', onBefore);
-      const txt = `ver ${APP_VER} · ${navigator.userAgent}\n\n` + notes.map(n => JSON.stringify(n, null, 1)).join('\n\n');
-      setTimeout(() => modal(h('div', {}, h('h3', {}, '🔍 PDF 진단 결과'), h('p', { class: 'se-help' }, '이 창을 캡처하거나 아래 [복사]를 눌러 보내 주세요.'),
-        h('textarea', { readonly: true, style: 'width:100%;height:50vh;font:12px monospace' }, txt),
-        h('div', { class: 'modal-act' }, h('button', { class: 'btn', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([snap + '\n<!--DIAG\n' + txt + '\n-->'], { type: 'text/html' })), download: 'pdf-diag.html' }); document.body.append(a); a.click(); a.remove(); } }, '📥 진단 파일 저장'), ' ', h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(txt).then(() => toast('복사했어요')) }, '복사'))), { wide: true }), 0); } moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
+moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
   window.addEventListener('afterprint', putBack);
-  try { window.print(); } finally { setTimeout(putBack, 500); }
+  try { window.print(); } finally { setTimeout(putBack, 500); pr.done(`✅ PDF 인쇄 창이 닫혔어요 · ${moved.length}쪽 (저장했으면 내려받기 폴더에 있어요)`); }
 }
 
 /* ---------- PPT 저장 (시험 · 사용자: 방법 A) ----------
@@ -3090,16 +3074,15 @@ async function savePpt(container, pog, asPdf = false) {
   if (!pog) return;
   const pages = $$('.page-block .page', container);
   if (!pages.length) { toast('저장할 페이지가 없어요'); return; }
-  let restore = null, z0 = null;
+  let restore = null, z0 = null, prog = null;
   try {
     const KIND = asPdf ? 'PDF' : 'PPT';
-    toast(`${KIND} 만드는 중… (사진 불러오기)`);
+    const pr = saveProg(); prog = pr;
+    pr.set(`${KIND} 저장 · 준비 중`);
     const [H2C, PPT] = await Promise.all([loadScript(H2C_URL, 'html2canvas'), asPdf ? loadScript(JSPDF_URL, 'jspdf').then(m => m.jsPDF) : loadScript(PPT_URL, 'PptxGenJS')]);
     // 사진 다 불러오기 (PDF 저장과 같게)
-    retryBroken(container, true);
-    const imgs = $$('img', container); imgs.forEach(i => { i.loading = 'eager'; });
-    const wait = imgs.filter(i => !(i.complete && i.naturalWidth) && !i.dataset.failed && i.isConnected);
-    if (wait.length) await Promise.race([Promise.all(wait.map(i => new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('gaveup', r, { once: true }); }))), new Promise(r => setTimeout(r, 180000))]); // 페이지가 많으면 사진이 많아 최대 3분
+    await waitImgsProg(container, pr, `${KIND} 저장`);
+    pr.set(`${KIND} 저장 · 사진 준비 중`);
     const inl = await inlineImgs(container); restore = inl.restore;
     // PC 화면 축소(zoom .8)를 잠깐 끄고 찍음 (그림이 어긋나지 않게)
     z0 = document.documentElement.style.zoom; document.documentElement.style.zoom = '1';
@@ -3107,7 +3090,7 @@ async function savePpt(container, pog, asPdf = false) {
     const pdf = asPdf ? new PPT({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }) : null;
     if (pdf) pdf.setProperties({ title: fileName(pog, 'POG') });
     for (let k = 0; k < pages.length; k++) {
-      toast(`${KIND} 만드는 중… ${k + 1} / ${pages.length}쪽`);
+      pr.set(`${KIND} 저장 · 페이지 만드는 중`, k + 1, pages.length);
       const orig = $$('input, textarea, select', pages[k]).filter(o => !o.closest('.no-print') || o.closest('.page')); // 찍을 때 빠지는 칸은 빼고 (복제본과 순서를 맞춤)
       const cv = await H2C(pages[k], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
         // 입력칸은 그림으로 찍으면 글자가 잘려서, 찍을 때만 같은 모양의 글자 칸으로 바꿈
@@ -3136,11 +3119,13 @@ async function savePpt(container, pog, asPdf = false) {
     }
     document.documentElement.style.zoom = z0; z0 = null;
     restore(); restore = null;
+    pr.set(`${KIND} 저장 · 파일 만드는 중 (${pages.length}쪽)`);
     const blob = pdf ? pdf.output('blob') : await ppt.write({ outputType: 'blob' });
     const a = h('a', { href: URL.createObjectURL(blob), download: fileName(pog, 'POG', pdf ? 'pdf' : 'pptx') });
     document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
     toast(`${KIND}를 저장했어요 · ${pages.length}쪽` + (inl.bad ? ` · 사진 ${inl.bad}장은 사진 서버가 막아서 빠졌을 수 있어요` : ''));
-  } catch (e) { alert(`${asPdf ? 'PDF' : 'PPT'}를 만들지 못했어요: ` + (e.message || e)); }
+    pr.done(`✅ ${KIND} 저장 완료 · ${pages.length}쪽`);
+  } catch (e) { prog?.done(`${asPdf ? 'PDF' : 'PPT'}를 만들지 못했어요`, false); alert(`${asPdf ? 'PDF' : 'PPT'}를 만들지 못했어요: ` + (e.message || e)); }
   finally { if (z0 !== null) document.documentElement.style.zoom = z0; restore?.(); }
 }
 $('#ed-ppt').onclick = () => savePpt($('#ed-pages'), state.currentPog);
@@ -6187,7 +6172,6 @@ $('#vw-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.prev
 $('#vw-find-next').onclick = () => vwFind(1);
 $('#vw-find-prev').onclick = () => vwFind(-1);
 $('#vw-pdf').onclick = () => printPages($('#vw-pages'), state.viewer.pog);
-$('#vw-diag').onclick = () => printPages($('#vw-pages'), state.viewer.pog, true);
 // 온라인 POG: 헤더 누르면 도면 위치 창 (제품 찾기와 같은 빨간 칸·화살표)
 function showFxDrawing(f, fx) {
   const box = h('div', { class: 'fd-dw vw-dwpop' }, h('div', { class: 'mut' }, '도면 불러오는 중…'));
