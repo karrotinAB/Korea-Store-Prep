@@ -1260,3 +1260,8 @@ nav button { padding: 7px 10px; }
 @media (prefers-reduced-motion: reduce) { .home-ship { animation: none; } }
 .psec-plan { border-left-color: #7b4ff0; background: #f3effe; }
 .psec-plus { color: #7b4ff0; font-size: 15px; font-weight: 900; line-height: 1; } /* 기획매대 칸 (사용자) */
+/* PDF 인쇄 = 100% 크기 (사용자: 매장 전체 취합본 PDF가 종이 왼쪽 위에 작게 나옴) — A4보다 넓은 것이 하나라도 있으면 브라우저가 모든 페이지를 줄여서 인쇄함 → 인쇄할 때는 A4 폭 밖을 잘라 냄 */
+@media print {
+  html, body, #app, #app > .view.on, .split, .editor, .ed-body, .ed-main, .pages, .page-block { width: 210mm !important; max-width: 210mm !important; min-width: 0 !important; overflow: hidden !important; margin-left: 0 !important; margin-right: 0 !important; }
+  .ed-main { display: block !important; }
+}

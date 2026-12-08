@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208p';
+const APP_VER = '20261208q';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3000,8 +3000,10 @@ async function printPages(container, pog) {
         const fin = () => { toast(`사진 불러오는 중… (${--left}장 남음)`); r(); };
         i.addEventListener('load', fin, { once: true }); i.addEventListener('gaveup', fin, { once: true });
       }))),
-      new Promise(r => setTimeout(r, 20000)),
+      new Promise(r => setTimeout(r, 180000)), // 취합본처럼 페이지가 많으면 사진이 수천 장이라 20초로는 모자랐음 (사용자: PDF에 제품 사진이 없음) → 최대 3분
     ]);
+    const still = wait.filter(i => i.isConnected && !(i.complete && i.naturalWidth) && !i.dataset.failed).length;
+    if (still && !confirm(`사진 ${still}장을 아직 불러오는 중이에요.\n지금 인쇄하면 그 사진은 빈칸으로 나와요. 그래도 인쇄할까요?\n(취소하고 잠시 뒤 다시 'PDF 저장'을 누르면 이어서 불러와요)`)) { done(); return; }
   }
   const bad = $$('.cv-noimg', container).length;
   if (bad) toast(`사진 ${bad}장은 불러오지 못해서 제품명으로 나와요`);
@@ -3051,7 +3053,7 @@ async function savePpt(container, pog) {
     retryBroken(container, true);
     const imgs = $$('img', container); imgs.forEach(i => { i.loading = 'eager'; });
     const wait = imgs.filter(i => !(i.complete && i.naturalWidth) && !i.dataset.failed && i.isConnected);
-    if (wait.length) await Promise.race([Promise.all(wait.map(i => new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('gaveup', r, { once: true }); }))), new Promise(r => setTimeout(r, 20000))]);
+    if (wait.length) await Promise.race([Promise.all(wait.map(i => new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('gaveup', r, { once: true }); }))), new Promise(r => setTimeout(r, 180000))]); // 페이지가 많으면 사진이 많아 최대 3분
     const inl = await inlineImgs(container); restore = inl.restore;
     // PC 화면 축소(zoom .8)를 잠깐 끄고 찍음 (그림이 어긋나지 않게)
     z0 = document.documentElement.style.zoom; document.documentElement.style.zoom = '1';
