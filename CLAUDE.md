@@ -212,3 +212,4 @@ Global Opening Prep의 CLAUDE.md 8장을 보면 된다. 여기서는 **국내판
 
 - **오픈 예정 칸 그림 = 외계인 (사용자)**: '오픈 예정' 제목 앞 🗓 대신 `img/sec-alien.png`(사용자가 준 외계인·별 그림에서 말풍선 글자·하늘색 바탕을 빼고 투명하게, 358×203, `.pstore-ic` 19px).
 - **오픈 완료 칸도 외계인 그림 (사용자)**: '오픈 완료' 제목 앞 ✅ 대신 `img/sec-alien.png`.
+- **처음 화면 = 캐릭터 줄 + 둥실 우주선 (사용자: 노란 원 그림에서 바꿈)**: 홈(`#v-home`)의 `.home-spin`(돌아가는 노란 원)을 `.home-scene`으로 — `img/home-scene.png`(사용자가 준 캐릭터 줄 그림, 빨간 표시 동그라미 지움, 우주선 자리는 흰색·노란 빛을 위로 이어 그림) 위에 `img/home-ufo.png`(떼어 낸 우주선)를 같은 자리에 두고 `@keyframes home-float`(3.2초, 위아래 약 5px·±2° 흔들림, 움직임 줄이기 설정이면 멈춤). 폭 880px(휴대폰 94vw). 예전 `home-circle.png`·`home-chars.png` 파일은 남아 있음(안 씀).
