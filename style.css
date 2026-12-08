@@ -1268,3 +1268,11 @@ nav button { padding: 7px 10px; }
 .book-load { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: #fff4d6; color: #8a5a00; white-space: nowrap; }
 .book-load.ok { background: #e6f6ea; color: #1d7a3a; } /* 취합본 불러오기 완료 (사용자) */
 @media print { .book-load { display: none !important; } }
+/* PDF 인쇄 중: POG 페이지만 #print-root에 모아 인쇄 (app.js printPages) — 다른 화면 요소 때문에 페이지가 줄어들지 않게 (사용자) */
+@media screen { #print-root { position: fixed; left: -100000px; top: 0; } }
+@media print {
+  body.printing > :not(#print-root) { display: none !important; }
+  body.printing #print-root { display: block; width: 210mm; overflow: hidden; }
+  body.printing #print-root > .page { margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  body.printing #print-root > .page:last-child { break-after: auto; page-break-after: auto; }
+}

@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208r';
+const APP_VER = '20261208s';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3007,7 +3007,16 @@ async function printPages(container, pog) {
   }
   const bad = $$('.cv-noimg', container).length;
   if (bad) toast(`사진 ${bad}장은 불러오지 못해서 제품명으로 나와요`);
-  window.print();
+  // A4에 꽉 차게 (사용자: 취합본 PDF가 종이의 2/3 크기로 나옴) — 화면 어딘가에 A4보다 넓은 것이 있으면 브라우저가 모든 페이지를 줄여 인쇄함.
+  // 무엇이 넓은지 몰라도 되게, 인쇄하는 동안만 POG 페이지(.page, A4 크기·밖은 잘림)만 따로 한 칸(#print-root)에 옮겨 두고 나머지 화면은 인쇄에서 뺌. 끝나면 제자리로
+  const moved = $$('.page', container).map(pg => [pg, pg.parentNode, pg.nextSibling]);
+  const root = h('div', { id: 'print-root' });
+  moved.forEach(([pg]) => root.append(pg));
+  document.body.append(root); document.body.classList.add('printing');
+  let back = false;
+  const putBack = () => { if (back) return; back = true; window.removeEventListener('afterprint', putBack); moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
+  window.addEventListener('afterprint', putBack);
+  try { window.print(); } finally { setTimeout(putBack, 500); }
 }
 
 /* ---------- PPT 저장 (시험 · 사용자: 방법 A) ----------
