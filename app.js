@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208c';
+const APP_VER = '20261208d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2105,9 +2105,14 @@ function renderEditorPages(only = null) { // only = 내용만 바뀐 페이지 i
       if (wrap.children[i + 1] !== el) wrap.insertBefore(el, wrap.children[i + 1] || null); return;
     }
     if (el && !hit(fx)) { if (wrap.children[i + 1] !== el) wrap.insertBefore(el, wrap.children[i + 1] || null); return; }
-    if (el && el._itemSig !== itemSig(fx)) { el.remove(); el = null; }
+    let old = null;
+    if (el && el._itemSig !== itemSig(fx)) { old = el; el.remove(); el = null; }
     if (!el) { el = buildPage(fx, pog, { editable: state.edEditable }); state.pageEls.set(fx.id, el); }
+    // 페이지를 다시 그려도 고른 메모는 그대로 (사용자: 메모를 누르고 가만히 있어도 저장이 끝나면 서식이 사라졌음)
+    const keepSel = old && (old._sel || old._msel?.size) ? old : null;
+    if (keepSel) { el._sel = keepSel._sel; el._msel = new Set(keepSel._msel || []); el._cropNote = keepSel._cropNote || null; }
     syncPage(el, fx, pog); done.push(el);
+    if (keepSel) { if (noteSaveBlock === keepSel) noteSaveBlock = el; renderNotes(el); renderNoteBar(el); }
     if (wrap.children[i + 1] !== el) wrap.insertBefore(el, wrap.children[i + 1] || null); // 0번은 표지
   });
   edThumbs.sync(slideEntries(state.coverEl, pog, order, fx => state.pageEls.get(fx.id)));
