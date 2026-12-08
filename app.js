@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208t';
+const APP_VER = '20261208u';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2979,10 +2979,27 @@ async function deleteDrawingAll(storeId) {
 }
 // 수정 기록도 지움 (규칙상 POG팀·VMD팀 등은 못 지움 → 그냥 남김)
 async function dropLogs(path) { try { const s = await getDocs(collection(db, ...path, 'logs')); await deleteDocs(s.docs.map(d => d.ref)); } catch { } }
-$('#ed-pdf').onclick = () => savePdf($('#ed-pages'), state.currentPog);
+$('#ed-pdf').onclick = () => printPages($('#ed-pages'), state.currentPog); // 인쇄 창 PDF (글자 검색 됨 · 사용자)
 
 /* ---------- PDF (인쇄) ---------- */
-async function printPages(container, pog) {
+// PDF 진단 (사용자: 인쇄 창 'PDF로 저장'이 종이의 2/3 크기로 나오는 원인 찾기) — 인쇄 창을 띄우는 동안 잰 값을 창을 닫은 뒤 보여줌
+function pdfDiag(root, phase) {
+  const px = el => el ? Math.round(el.getBoundingClientRect().width) : null, cs = getComputedStyle(document.documentElement);
+  const pg = root?.querySelector('.page'), pr = pg?.getBoundingClientRect();
+  const out = { 때: phase, 인쇄화면: matchMedia('print').matches, 화면배율: window.devicePixelRatio, 창폭: window.innerWidth, html확대: cs.zoom, body확대: getComputedStyle(document.body).zoom,
+    html폭: document.documentElement.scrollWidth, body폭: document.body.scrollWidth, 페이지칸폭: root ? root.scrollWidth : null, 첫페이지폭: px(pg), 첫페이지확대: pg ? getComputedStyle(pg).zoom : null, 넓은것: [] };
+  const lim = pr ? pr.width + 2 : 800;
+  for (const e of (out.인쇄화면 ? document.querySelectorAll('body *') : root.querySelectorAll('*'))) { // 화면에서는 인쇄할 페이지 안만
+    const st = getComputedStyle(e); if (st.display === 'none') continue;
+    const b = e.getBoundingClientRect(); if (!b.width) continue;
+    const over = pr && e.closest('#print-root') ? Math.max(b.right - pr.right, pr.left - b.left) : b.width - lim;
+    if (b.width > lim || (over > 2 && (st.position === 'fixed' || st.position === 'sticky')) || (e.clientWidth && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX === 'visible'))
+      out.넓은것.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : ''} 폭${Math.round(b.width)} 내용폭${e.scrollWidth} ${st.position}`);
+    if (out.넓은것.length >= 25) break;
+  }
+  return out;
+}
+async function printPages(container, pog, diag = false) {
   const old = document.title;
   document.title = fileName(pog || {}, 'POG'); // PDF 저장 이름
   const done = () => { document.title = old; window.removeEventListener('afterprint', done); };
@@ -3013,8 +3030,17 @@ async function printPages(container, pog) {
   const root = h('div', { id: 'print-root' });
   moved.forEach(([pg]) => root.append(pg));
   document.body.append(root); document.body.classList.add('printing');
+  const notes = [];
+  const mq = matchMedia('print'), onMq = () => { if (diag && mq.matches) notes.push(pdfDiag(root, '인쇄 화면으로 바뀔 때')); };
+  const onBefore = () => { if (diag) notes.push(pdfDiag(root, '인쇄 직전')); };
+  if (diag) { notes.push(pdfDiag(root, '화면(인쇄 전)')); mq.addEventListener?.('change', onMq); window.addEventListener('beforeprint', onBefore); }
   let back = false;
-  const putBack = () => { if (back) return; back = true; window.removeEventListener('afterprint', putBack); moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
+  const putBack = () => { if (back) return; back = true; window.removeEventListener('afterprint', putBack);
+    if (diag) { mq.removeEventListener?.('change', onMq); window.removeEventListener('beforeprint', onBefore);
+      const txt = `ver ${APP_VER} · ${navigator.userAgent}\n\n` + notes.map(n => JSON.stringify(n, null, 1)).join('\n\n');
+      setTimeout(() => modal(h('div', {}, h('h3', {}, '🔍 PDF 진단 결과'), h('p', { class: 'se-help' }, '이 창을 캡처하거나 아래 [복사]를 눌러 보내 주세요.'),
+        h('textarea', { readonly: true, style: 'width:100%;height:50vh;font:12px monospace' }, txt),
+        h('div', { class: 'modal-act' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(txt).then(() => toast('복사했어요')) }, '복사'))), { wide: true }), 0); } moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
   window.addEventListener('afterprint', putBack);
   try { window.print(); } finally { setTimeout(putBack, 500); }
 }
@@ -6049,7 +6075,7 @@ async function fbDelete(n) {
   if (!confirm('이 피드백을 지울까요?')) return;
   try { await deleteDoc(doc(db, 'pogs', fb.pog.id, 'feedback', n.id)); toast('지웠어요'); } catch (e) { alert('지우지 못했어요: ' + (e.code || e.message)); }
 }
-$('#fb-pdf').onclick = () => savePdf($('#fb-pages'), fb.pog);
+$('#fb-pdf').onclick = () => printPages($('#fb-pages'), fb.pog);
 // POG 만들기에서 이 POG의 피드백 보기
 /* 다른 POG에서 메모 가져오기 (사용자: 신규 매장 POG에 예전 매장 POG의 메모·첨부 사진을 매대명으로 짝지어 복사).
    짝 = 같은 제품코드가 겹치는 정도(70%) + 매대명 비슷한 정도(30%). 메모는 같은 자리에, 지금 메모에 더해서. 사진 파일은 두 POG가 같이 씀(shared). Ctrl+Z로 되돌림 */
@@ -6154,7 +6180,8 @@ $('#vw-find').addEventListener('input', () => { clearTimeout(vwFindT); vwFindT =
 $('#vw-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vwFind(e.shiftKey ? -1 : 1); } });
 $('#vw-find-next').onclick = () => vwFind(1);
 $('#vw-find-prev').onclick = () => vwFind(-1);
-$('#vw-pdf').onclick = () => savePdf($('#vw-pages'), state.viewer.pog);
+$('#vw-pdf').onclick = () => printPages($('#vw-pages'), state.viewer.pog);
+$('#vw-diag').onclick = () => printPages($('#vw-pages'), state.viewer.pog, true);
 // 온라인 POG: 헤더 누르면 도면 위치 창 (제품 찾기와 같은 빨간 칸·화살표)
 function showFxDrawing(f, fx) {
   const box = h('div', { class: 'fd-dw vw-dwpop' }, h('div', { class: 'mut' }, '도면 불러오는 중…'));
