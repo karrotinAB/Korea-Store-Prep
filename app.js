@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208b';
+const APP_VER = '20261208c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -5992,7 +5992,13 @@ function openCopyNotes(pog) {
       ss.value = best ? best.sf.id : ''; ss.onchange = () => { cb.checked = !!ss.value; };
       return { t, cb, ss, el: h('label', { class: 'pdl-row pdl-guess' + (best ? '' : ' none') }, cb, h('span', { class: 'pdl-name' }, displayName(t)), h('span', { class: 'pdl-ref' }, '← '), ss, h('span', { class: 'pdl-score' }, best ? `${Math.round(Math.min(1, best.s) * 100)}%` : '')) };
     });
-    body.replaceChildren(...rows.map(r => r.el));
+    // 전체 선택 (사용자): 원본 페이지가 골라진 줄을 모두 체크 / 모두 빼기
+    const allCb = h('input', { type: 'checkbox' }), allN = h('span', { class: 'mut' });
+    const paintAll = () => { const ok = rows.filter(r => r.ss.value), on = ok.filter(r => r.cb.checked); allCb.checked = !!ok.length && on.length === ok.length; allCb.indeterminate = !!on.length && on.length < ok.length; allN.textContent = ` (체크 ${on.length} / 짝 있는 페이지 ${ok.length})`; };
+    allCb.onchange = () => { rows.forEach(r => { r.cb.checked = allCb.checked && !!r.ss.value; }); paintAll(); };
+    rows.forEach(r => { r.cb.addEventListener('change', paintAll); r.ss.addEventListener('change', paintAll); });
+    body.replaceChildren(h('label', { class: 'pdl-row pdl-all' }, allCb, h('b', {}, '전체 선택'), allN), ...rows.map(r => r.el));
+    paintAll();
     info.textContent = `이 POG 페이지 ${tgt.length}장 중 ${pick.size}장에 원본 메모 페이지를 짝지었어요 (같은 제품이 겹치는 정도 + 매대명). 틀린 짝은 오른쪽에서 바꾸거나 체크를 빼세요.`;
     go.disabled = false;
   };

@@ -1242,3 +1242,4 @@ nav button { padding: 7px 10px; }
 .anno .nt-shape .nh { pointer-events: auto; }
 .anno .nt-rim { fill: none; stroke: transparent; stroke-width: 14; pointer-events: none; }
 .anno.edit .nt-rim { pointer-events: stroke; cursor: move; }
+.pdl-all { position: sticky; top: 0; z-index: 2; background: #fff; border-bottom: 1px solid var(--line); }
