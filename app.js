@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208x';
+const APP_VER = '20261208y';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1982,7 +1982,7 @@ function pogListItem(p, active, onClick) {
   return h('div', { class: 'pitem pitem-team' + (active ? ' on' : ''), onclick: onClick },
     h('div', { class: 'pi-top' }, h('b', {}, pogTeam(p) || '(팀 없음)'),
       h('span', { class: 'badge ' + (p.status === 'final' ? 'final' : 'draft') }, p.status === 'final' ? '최종' : '작성 중')),
-    h('div', { class: 'pi-sub' }, `매대 ${p.fixtureCount || 0}개 · ${fmtDate(p.createdAt)}${p.manager ? ' · ' + p.manager : ''}`));
+    h('div', { class: 'pi-sub one', title: `매대 ${p.fixtureCount || 0}개 · ${fmtDate(p.createdAt)}${p.manager ? ' · ' + p.manager : ''}` }, `매대 ${p.fixtureCount || 0}개 · ${String(fmtDate(p.createdAt)).replace(/^20(\d\d\.)/, '$1')}${p.manager ? ' · ' + p.manager : ''}`)); // 한 줄로 (사용자): 날짜 26.11.17
 }
 // 매장마다 머리줄 + 팀 POG들 (팀 번호 순)
 // 매장 폴더 (사용자: 매장명 기준으로 POG 폴더링). 매장 머리줄을 누르면 펼치고 접음. 펼친 매장은 브라우저에 기억(pogOpen), 검색 중이거나 지금 연 POG의 매장은 저절로 펼침
@@ -2197,7 +2197,7 @@ function edFind(jump = 0) {
 }
 let edFindT = 0;
 $('#ed-find').addEventListener('input', () => { clearTimeout(edFindT); edFindT = setTimeout(() => { ef.hits = []; edFind(1); }, 250); });
-$('#ed-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); edFind(e.shiftKey ? -1 : 1); } });
+$('#ed-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); edFind(e.shiftKey ? -1 : 1); e.target.blur(); } });
 $('#ed-find-mode').addEventListener('change', e => {
   $('#ed-find').placeholder = e.target.value === 'item' ? '제품명·제품코드 찾기' : '매대명(페이지) 찾기';
   ef.hits = []; edFind(1); $('#ed-find').focus();
@@ -6168,7 +6168,7 @@ function vwFind(jump = 0) {
 }
 let vwFindT = 0;
 $('#vw-find').addEventListener('input', () => { clearTimeout(vwFindT); vwFindT = setTimeout(() => { vf.hits = []; vwFind(1); }, 250); });
-$('#vw-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vwFind(e.shiftKey ? -1 : 1); } });
+$('#vw-find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vwFind(e.shiftKey ? -1 : 1); e.target.blur(); } });
 $('#vw-find-next').onclick = () => vwFind(1);
 $('#vw-find-prev').onclick = () => vwFind(-1);
 $('#vw-pdf').onclick = () => printPages($('#vw-pages'), state.viewer.pog);
