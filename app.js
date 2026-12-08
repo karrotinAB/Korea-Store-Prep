@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261204d';
+const APP_VER = '20261208a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1080,6 +1080,12 @@ const slideEntries = (cover, pog, fixtures, blockOf) => [
 ];
 edThumbs = makeThumbs($('#ed-thumbs'), $('#ed-pages'), id => {
   if (state.edPin && Date.now() < state.edPin.t && id !== state.edPin.id) return; // ▲▼로 옮기는 중: 옮긴 페이지를 그대로 '지금 페이지'로
+  // 메모·묶음을 고른 페이지(또는 자르는 중)가 아직 화면에 보이면 스크롤해도 그 페이지 그대로 (사용자: 메모 서식이 나왔다가 사라짐 — 조금만 스크롤돼도 오른쪽 패널이 위 페이지로 넘어갔음)
+  const cur = state.edActive && state.edActive !== id ? state.pageEls.get(state.edActive) : null;
+  if (cur && (cur._sel || cur._selBlock || state.crop?.id === state.edActive)) {
+    const r = cur.getBoundingClientRect(), sc = $('#ed-pages').getBoundingClientRect();
+    if (r.bottom > sc.top + 40 && r.top < sc.bottom - 40) { const keep = state.edActive; queueMicrotask(() => edThumbs.setActive(keep)); return; }
+  }
   state.edActive = id; renderSidePanel();
 }, {
   can: () => !!state.edEditable,
@@ -1332,7 +1338,7 @@ function finishBlock(fx, pog, page, editable) {
   block._sel = null;
   page.append(h('div', { class: 'anno' + (editable ? ' edit' : '') }));
   block._itemSig = itemSig(fx);
-  if (editable) block._bar = buildNoteBar(block); // 오른쪽 패널에 붙여서 보여줌
+  if (editable) { block._bar = buildNoteBar(block); renderNoteBar(block); } // 오른쪽 패널에 붙여서 보여줌 (고른 메모가 없을 때 안내 글도)
   block.append(page);
   if (editable) page.addEventListener('pointerdown', e => {
     setEdActive(fx.id);
