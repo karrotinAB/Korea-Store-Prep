@@ -1251,10 +1251,10 @@ nav button { padding: 7px 10px; }
 .psec-done { border-left-color: #888; background: #eeeeee; }
 .psec-list { padding-left: 6px; }
 .psec-head { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; } /* TEST POG 그림이 글자 앞 한 줄에 (사용자) */
-/* 처음 화면 = 캐릭터 줄 그림, 우주선(home-ufo.png)만 따로 둥실 (사용자). 그림 587×270, 우주선 자리 294,76 · 50×39 */
+/* 처음 화면 = 캐릭터 줄 그림, 우주선(home-ufo.png)만 따로 둥실 (사용자). 그림 1406×653, 우주선 자리 707,189 · 118×80 */
 .home-scene { position: relative; width: min(880px, 94vw); }
 .home-scene img { display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .home-bg { width: 100%; height: auto; }
-.home-ship { position: absolute; left: 50.085%; top: 28.148%; width: 8.518%; height: auto; animation: home-float 3.2s ease-in-out infinite; transform-origin: 50% 60%; }
+.home-ship { position: absolute; left: 50.284%; top: 28.943%; width: 8.393%; height: auto; animation: home-float 3.2s ease-in-out infinite; transform-origin: 50% 60%; }
 @keyframes home-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-13%) rotate(2deg); } }
 @media (prefers-reduced-motion: reduce) { .home-ship { animation: none; } }
