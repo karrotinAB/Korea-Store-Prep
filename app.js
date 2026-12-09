@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261209a';
+const APP_VER = '20261209b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3115,6 +3115,10 @@ async function savePpt(container, pog, asPdf = false) {
         ignoreElements: el => el.classList && ((el.classList.contains('no-print') && !el.closest?.('.page')) || el.classList.contains('fb-badge') || el.classList.contains('cv-blk') || el.classList.contains('log-btn')) });
       if (pdf) { if (k) pdf.addPage('a4', 'portrait'); pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297, undefined, 'FAST'); cv.width = cv.height = 0; await new Promise(r => setTimeout(r)); continue; } // A4(210×297mm)에 꽉 차게
       const sl = ppt.addSlide(); sl.addImage({ data: cv.toDataURL('image/jpeg', 0.92), x: 0, y: 0, w: 8.27, h: 11.69 });
+      { // 매대명 찾기 (사용자: PPT에서 매대명으로 검색) → 그림 위 매대명 자리에 안 보이는(투명) 글상자
+        const nm = pages[k].querySelector('.ph-name, .cover-title'), txt = nm && (nm.value || nm.placeholder || '').trim();
+        if (txt) { const pr0 = pages[k].getBoundingClientRect(), r = nm.getBoundingClientRect(), sx = 8.27 / pr0.width, sy = 11.69 / pr0.height;
+          sl.addText(txt, { x: Math.max(0, (r.left - pr0.left) * sx), y: Math.max(0, (r.top - pr0.top) * sy), w: Math.max(0.5, r.width * sx), h: Math.max(0.2, r.height * sy), fontFace: 'Malgun Gothic', fontSize: 12, color: 'FFFFFF', transparency: 100, margin: 0, valign: 'middle' }); } }
       if (pog.status !== 'final') sl.addText(`작성 중 · ${fmtDate(new Date())}`, { x: 5.6, y: 0.08, w: 2.55, h: 0.32, align: 'center', fontFace: 'Malgun Gothic', fontSize: 11, bold: true, color: 'E53935', fill: { color: 'FFFFFF' }, line: { color: 'E53935', width: 1 } }); // 최종본이 아닌 걸 알 수 있게
     }
     document.documentElement.style.zoom = z0; z0 = null;
