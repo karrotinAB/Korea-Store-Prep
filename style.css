@@ -1299,7 +1299,7 @@ nav button { padding: 7px 10px; }
 .hs-alien { animation: hs-wobble 1.2s ease-in-out infinite; }
 .hs-duck { animation: hs-waddle 1.6s ease-in-out infinite; }
 .hs-notes { animation: hs-notes 2.4s ease-in-out infinite; transform-origin: 30% 100%; }
-.hs-sign { animation: hs-sway 4s ease-in-out infinite; }
+.home-scene .hs-sign, .home-scene .hs-sign:hover { animation: none; cursor: default; } /* 표지판 = 가만히 (사용자) */
 .hs-bear { animation: hs-bob 2.8s ease-in-out .6s infinite; }
 .home-scene .hs:hover { animation: hs-jump .6s ease-out; }
 @keyframes hs-hop { 0%, 60%, 100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-7%) rotate(-3deg); } }
