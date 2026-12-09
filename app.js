@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261208z';
+const APP_VER = '20261209a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1995,10 +1995,10 @@ function groupedPogList(list, rows, activeId, onOpen, onStore = null, q = '') {
   // 매장 순서 = 오픈일 빠른 순 (사용자). 매장 등록에 오픈일이 없는 매장은 맨 뒤(원래 순서)
   const openOf = ps => String(storeForPog(ps[0])?.openDate || '');
   const sorted = [...groups.values()].map((ps, i) => [ps, i]).sort((a, b) => { const x = openOf(a[0]), y = openOf(b[0]); return (!x) - (!y) || x.localeCompare(y) || a[1] - b[1]; }).map(x => x[0]);
-  // 세 칸으로 (사용자): 오픈 예정(오픈일이 오늘이거나 뒤) · TEST POG(매장 등록에 오픈일이 없는 매장) · 오픈 완료(오픈일 다음 날부터)
+  // 세 칸으로 (사용자): 오픈 예정(오픈일이 오늘보다 뒤) · TEST POG(매장 등록에 오픈일이 없는 매장) · 오픈 완료(오픈일 당일부터 · 사용자)
   // 오픈 예정은 처음에 펼침, 나머지는 접힘. 펼치고 접은 것은 브라우저에 기억(pogOpen '__sec_…'). 검색 중이거나 지금 연 POG가 들어 있으면 저절로 펼침
   const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const secOf = ps => { const k = storeKind(storeForPog(ps[0]), ps[0]); if (k) return k; const o = openOf(ps); return !o ? 'test' : o < today ? 'done' : 'soon'; }; // 매장 구분(TEST·기획매대)이 먼저 (사용자)
+  const secOf = ps => { const k = storeKind(storeForPog(ps[0]), ps[0]); if (k) return k; const o = openOf(ps); return !o ? 'test' : o <= today ? 'done' : 'soon'; }; // 매장 구분(TEST·기획매대)이 먼저 (사용자)
   const SECS = [['soon', '오픈 예정', true], ['done', '오픈 완료', false], ['plan', '기획매대', false], ['test', 'TEST POG', false]]; // TEST POG는 맨 아래 (사용자), 기획매대는 따로 (사용자)
   const boxes = {};
   for (const [k, title, def] of SECS) {
