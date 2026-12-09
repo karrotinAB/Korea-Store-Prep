@@ -1203,6 +1203,7 @@ nav button { padding: 7px 10px; }
 .ph-cat.many { font-size: 12.5px; } /* 키덜트처럼 담당자가 많을 때 (사용자) */
 .pstore { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .pstore .pstore-book { margin-left: auto; font-size: 12px; padding: 2px 8px; }
+.pstore .pstore-info { order: 2; flex-basis: 100%; padding-left: 18px; } /* 매장코드·팀 수·오픈일 = 매장명 아래 줄 (사용자) */
 .pstore .pstore-book.on { background: var(--accent, #6c4cf1); color: #fff; }
 .ep-row { grid-template-columns: 24px 36px 1fr auto auto; cursor: pointer; }
 .ep-memo { color: #c2410c; font-weight: 700; font-size: 12px; }
