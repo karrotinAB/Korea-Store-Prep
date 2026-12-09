@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261209g';
+const APP_VER = '20261209h';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2021,7 +2021,7 @@ function groupedPogList(list, rows, activeId, onOpen, onStore = null, q = '') {
     const fold = h('div', { class: 'pfold' + (open ? '' : ' hidden') }, ...ps.map(p => pogListItem(p, activeId === p.id, () => onOpen(p.id))));
     const arrow = h('span', { class: 'pstore-arrow' }, open ? '▾' : '▸');
     const head = h('div', { class: 'pstore pstore-fold', title: '눌러서 펼치기 · 접기', onclick: e => { if (e.target.closest('button')) return; const on = fold.classList.toggle('hidden'); arrow.textContent = on ? '▸' : '▾'; on ? pogOpen.delete(key) : pogOpen.add(key); savePogOpen(); } },
-      arrow, h('b', {}, (st && storeName(st)) || pogStore(p0) || '(이름 없음)'), h('span', { class: 'mut pstore-info' }, `${p0.storeCode || ''} · 팀 ${ps.length}개${st?.openDate ? ` · 오픈 ${String(st.openDate).slice(2).replace(/-/g, '.')}` : ''}`),
+      arrow, h('b', {}, ((st && storeName(st)) || pogStore(p0) || '(이름 없음)') + (p0.storeCode ? `(${p0.storeCode})` : '')), h('span', { class: 'mut pstore-info' }, `팀 ${ps.length}개${st?.openDate ? ` · 오픈 ${String(st.openDate).slice(2).replace(/-/g, '.')}` : ''}`),
       onStore ? h('button', { type: 'button', class: 'btn small ghost pstore-book' + (activeId === '__book_' + p0.storeCode ? ' on' : ''), title: '이 매장 팀별 최종 POG를 도면 매대 순서로 한 권에 (보기 전용)', onclick: () => onStore(p0.storeCode) }, '📚 POG 취합본') : null);
     into.append(head, fold);
   }
