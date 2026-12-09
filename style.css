@@ -1286,3 +1286,31 @@ nav button { padding: 7px 10px; }
 #save-prog.ok { background: #1e8e3e; }
 #save-prog.bad { background: #c21a20; }
 @media print { #save-prog { display: none !important; } }
+
+/* 처음 화면 캐릭터마다 따로 움직임 (사용자: 생동감 있게) — img/home/*.png = home-scene.png에서 오려 낸 캐릭터, base.png = 캐릭터를 지운 바탕 */
+.home-scene .hs { position: absolute; height: auto; pointer-events: auto; cursor: pointer; transform-origin: 50% 100%; will-change: transform; }
+.hs-rabbit { animation: hs-hop 1.5s ease-in-out infinite; }
+.hs-dog { animation: hs-tilt 2.6s ease-in-out infinite; }
+.hs-chick { animation: hs-fly 2.2s ease-in-out infinite; transform-origin: 50% 50%; }
+.hs-frog { animation: hs-hop 1.8s ease-in-out .4s infinite; }
+.hs-star { animation: hs-pop 1.6s ease-in-out infinite; transform-origin: 20% 90%; }
+.hs-shark { animation: hs-tilt 3s ease-in-out .3s infinite; }
+.hs-cute { animation: hs-bubble 2s ease-in-out infinite; transform-origin: 20% 100%; }
+.hs-alien { animation: hs-wobble 1.2s ease-in-out infinite; }
+.hs-duck { animation: hs-waddle 1.6s ease-in-out infinite; }
+.hs-notes { animation: hs-notes 2.4s ease-in-out infinite; transform-origin: 30% 100%; }
+.hs-sign { animation: hs-sway 4s ease-in-out infinite; }
+.hs-bear { animation: hs-bob 2.8s ease-in-out .6s infinite; }
+.home-scene .hs:hover { animation: hs-jump .6s ease-out; }
+@keyframes hs-hop { 0%, 60%, 100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-7%) rotate(-3deg); } }
+@keyframes hs-tilt { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+@keyframes hs-fly { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-12%) rotate(6deg); } }
+@keyframes hs-pop { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.12) rotate(-6deg); } }
+@keyframes hs-bubble { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-14%) rotate(4deg); } }
+@keyframes hs-wobble { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes hs-waddle { 0%, 100% { transform: rotate(-3deg) translateY(0); } 25%, 75% { transform: rotate(0) translateY(-2%); } 50% { transform: rotate(3deg) translateY(0); } }
+@keyframes hs-notes { 0%, 100% { transform: translateY(0) rotate(-4deg); opacity: 1; } 50% { transform: translateY(-14%) rotate(6deg); opacity: .75; } }
+@keyframes hs-sway { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+@keyframes hs-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2.5%) rotate(-2deg); } }
+@keyframes hs-jump { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-16%) scale(1.05, .95); } 70% { transform: translateY(0) scale(1.06, .92); } 100% { transform: translateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .home-scene .hs { animation: none !important; } }
