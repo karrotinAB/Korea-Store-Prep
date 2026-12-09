@@ -230,3 +230,4 @@ Global Opening Prep의 CLAUDE.md 8장을 보면 된다. 여기서는 **국내판
 - **선반/파이프 메모 (사용자)**: 집기 칸 '선반/파이프여부'의 '+ 추가' 아래 메모 칸(`fx.spMemo`, 이외집기 메모와 같은 모양 `.ex-memo`). 보기 전용에서 비어 있으면 안 보임. 수정 기록 이름 '선반/파이프 메모'.
 - **오픈일 당일부터 오픈 완료 (사용자)**: `groupedPogList`의 `secOf`가 오픈일(`openDate`)이 오늘이거나 앞이면(`o <= today`) '오픈 완료' 칸으로(예전: 다음 날부터). 날짜는 그 PC의 오늘 날짜, 목록을 다시 그릴 때(화면을 열거나 새로고침) 옮겨짐.
 - **PPT에서 매대명 찾기 (사용자: PPT가 그림이라 검색이 안 됨)**: `savePpt`가 슬라이드마다 그림 위 매대명 칸(`.ph-name`, 표지는 `.cover-title`) 자리에 같은 글자(칸 값, 비어 있으면 자동 이름)의 투명 글상자(`transparency: 100`)를 넣음 → PowerPoint 찾기(Ctrl+F)로 매대명. 그림은 그대로. PDF(인쇄)는 원래 글자 검색 됨.
+- **PPT '파일 만드는 중'도 % 표시 (사용자: PDF처럼)**: `savePpt`가 `ppt.write` 하는 동안만 PPT 도구 안의 `JSZip.prototype.generateAsync`를 감싸 진행(`percent`)을 받아 `saveProg`에 '파일 만드는 중 (N쪽) n%' 막대로(`set(…, pct=true)`). 끝나면 원래대로.

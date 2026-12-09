@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261209b';
+const APP_VER = '20261209c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2987,7 +2987,7 @@ function saveProg() {
   let el = $('#save-prog'); if (!el) { el = h('div', { id: 'save-prog' }); document.body.append(el); }
   clearTimeout(el._t); el.className = ''; el.hidden = false;
   return {
-    set: (t, n, m) => { el.replaceChildren(h('span', {}, t), m ? h('span', { class: 'sp-bar' }, h('i', { style: `width:${Math.min(100, Math.round(n / m * 100))}%` })) : '', m ? h('b', {}, ` ${n} / ${m}`) : ''); },
+    set: (t, n, m, pct = false) => { el.replaceChildren(h('span', {}, t), m ? h('span', { class: 'sp-bar' }, h('i', { style: `width:${Math.min(100, Math.round(n / m * 100))}%` })) : '', m ? h('b', {}, pct ? ` ${n}%` : ` ${n} / ${m}`) : ''); },
     done: (t, ok = true) => { el.className = ok ? 'ok' : 'bad'; el.replaceChildren(h('span', {}, t)); el._t = setTimeout(() => { el.hidden = true; }, ok ? 5000 : 8000); },
     close: () => { el.hidden = true; },
   };
@@ -3124,7 +3124,10 @@ async function savePpt(container, pog, asPdf = false) {
     document.documentElement.style.zoom = z0; z0 = null;
     restore(); restore = null;
     pr.set(`${KIND} 저장 · 파일 만드는 중 (${pages.length}쪽)`);
-    const blob = pdf ? pdf.output('blob') : await ppt.write({ outputType: 'blob' });
+    // PPT 파일 만드는 중에도 몇 %인지 (사용자: PDF처럼 진행 표시) → PPT 도구 안의 zip 만들기(JSZip generateAsync)의 진행을 받아 막대로
+    const JZ = !pdf && window.JSZip?.prototype, gen0 = JZ?.generateAsync;
+    if (gen0) JZ.generateAsync = function (opts, cb) { return gen0.call(this, opts, m => { pr.set(`${KIND} 저장 · 파일 만드는 중 (${pages.length}쪽)`, Math.round(m.percent), 100, true); cb?.(m); }); };
+    let blob; try { blob = pdf ? pdf.output('blob') : await ppt.write({ outputType: 'blob' }); } finally { if (gen0) JZ.generateAsync = gen0; }
     const a = h('a', { href: URL.createObjectURL(blob), download: fileName(pog, 'POG', pdf ? 'pdf' : 'pptx') });
     document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
     toast(`${KIND}를 저장했어요 · ${pages.length}쪽` + (inl.bad ? ` · 사진 ${inl.bad}장은 사진 서버가 막아서 빠졌을 수 있어요` : ''));
