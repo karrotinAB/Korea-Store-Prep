@@ -1248,8 +1248,8 @@ nav button { padding: 7px 10px; }
 .psec-head:first-child { margin-top: 0; }
 .psec-head:hover { filter: brightness(.97); }
 .psec-soon { border-left-color: #e8262d; background: #fff1f1; }
-.psec-test { border-left-color: #2e9e5b; background: #eef7ef; }
-.psec-done { border-left-color: #888; background: #eeeeee; }
+.psec-test { border-left-color: #888; background: #eeeeee; } /* TEST POG = 회색 (사용자) */
+.psec-done { border-left-color: #f2b800; background: #fff6cc; } /* 오픈 완료 = 노랑 (사용자) */
 .psec-list { padding-left: 6px; }
 .psec-head { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; } /* TEST POG 그림이 글자 앞 한 줄에 (사용자) */
 /* 처음 화면 = 캐릭터 줄 그림, 우주선(home-ufo.png)만 따로 둥실 (사용자). 그림 1406×653, 우주선 자리 707,189 · 118×80 */
