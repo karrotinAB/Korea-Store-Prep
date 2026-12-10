@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261210d';
+const APP_VER = '20261210e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1151,14 +1151,17 @@ function ftSplit(hid, editable) {
   size.addEventListener('input', put); size.addEventListener('compositionend', () => put()); size.addEventListener('change', () => { if (editable && hid.value) addTypeGlossary(hid.value); });
   const wrap = h('div', { class: 'ft-split' }, hid, kind, size);
   // 고른 매대 이름이 끝까지 다 보이게 (사용자: '스페이스월'이 '스페이스'에서 잘렸음) → 칸이 좁으면 사이즈가 다음 줄로
-  const fit = () => { const cs = getComputedStyle(kind), t = kind.selectedOptions[0]?.text || '';
-    const c = ftFit.c || (ftFit.c = document.createElement('canvas').getContext('2d')); c.font = cs.fontSize ? `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}` : "14px 'Malgun Gothic', 'Noto Sans KR', sans-serif"; // 아직 화면에 없으면 페이지 글꼴로 어림
-    kind.style.minWidth = t ? Math.ceil(c.measureText(t).width + (kind.disabled ? 16 : 36)) + 'px' : ''; };
-  kind.addEventListener('change', fit);
+  // 그 PC의 글꼴·화살표 그대로 재려고, 고른 이름 하나만 든 같은 고르기 칸을 잠깐 옆에 만들어 폭을 잼 (사용자: '연장/중앙'도 잘렸음)
+  const fit = (n = 0) => { const t = kind.selectedOptions[0]?.text || ''; if (!t) { kind.style.minWidth = ''; return; }
+    if (!kind.isConnected) { if (n < 20) requestAnimationFrame(() => fit(n + 1)); return; }
+    const m = h('select', { class: kind.className, disabled: kind.disabled, style: 'position:absolute;visibility:hidden;width:auto;min-width:0;max-width:none;flex:none' }, h('option', {}, t));
+    kind.parentNode.append(m); const w = m.offsetWidth; m.remove();
+    if (!w) { if (n < 20) setTimeout(() => fit(n + 1), 500); return; } // 아직 안 보이는 페이지
+    kind.style.minWidth = Math.ceil(w) + 2 + 'px'; };
+  kind.addEventListener('change', () => fit());
   wrap._show = () => { const { k, z } = ftParse(hid.value); if (kind !== document.activeElement) { if (![...kind.options].some(o => o.value === k)) fillKind(k); kind.value = k; } if (size !== document.activeElement) size.value = z; fit(); };
   return wrap;
 }
-const ftFit = {};
 const ftShow = block => block?.querySelector('.ft-split')?._show?.();
 // 오른쪽 집기 정보 칸 (매대 타입·고리·선반/파이프·이외집기)
 const infoSide = (box, field, L, editable) => h('div', { class: 'pside' },
