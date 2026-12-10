@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261210a';
+const APP_VER = '20261210b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -5905,14 +5905,17 @@ async function openStoreBook(storeCode) {
     const dwi = await pogDrawing(ps[0]), sq = dwi ? await readSeq(dwi.st0.id, dwi.v.id) : null;
     const ord = sq?.order || [], rank = new Map(ord.map((gid, i) => [gid, i]));
     const koOf = new Map((dwi?.v.groups || []).map(g => [g.id, norm(g.ko)])), koRank = new Map(); ord.forEach((gid, i) => { const k = koOf.get(gid); if (k && !koRank.has(k)) koRank.set(k, i); });
+    // 매대명 → 도면 번호: 똑같은 이름 → 없으면 '/'·쉼표로 나눈 이름 중 도면에 똑같이 있는 것(가장 앞 번호) (사용자: '보석십자수/ART페인팅' 페이지 = 도면 '보석십자수' 151번)
+    const koFind = name => { const t = String(name || '').trim(); if (!t) return null; const k = koRank.get(norm(t)); if (k != null) return k;
+      const hits = t.split(/[\/,·]+/).map(x => koRank.get(norm(x))).filter(x => x != null); return hits.length ? Math.min(...hits) : null; };
     const rk = f => { const r = f.drawingRef;
-      if (!r) { const k = koRank.get(norm(f.headerName || '')) ?? koRank.get(norm(f.mdName || '')); return k ?? null; } // 도면 연결이 없는 페이지 = 매대명이 도면 매대명과 똑같으면 그 번호 (사용자: 전남대점 필통이 POG 순서대로 나옴)
-      if (r.vId === dwi?.v.id && rank.has(r.gid)) return rank.get(r.gid); const k = koRank.get(norm(r.ko || '')); return k ?? null; };
+      if (!r) return koFind(f.headerName) ?? koFind(f.mdName); // 도면 연결이 없는 페이지 = 매대명으로 도면 번호 (사용자: 전남대점 필통이 POG 순서대로 나옴)
+      if (r.vId === dwi?.v.id && rank.has(r.gid)) return rank.get(r.gid); return koFind(r.ko) ?? koFind(f.headerName); };
     const all = [];
     lists.forEach((list, ti) => { let last = Infinity; list.forEach((f, pi) => { const r = rk(f); if (r != null) last = r; all.push({ ...f, _pog: ps[ti], _rank: r ?? last, _ti: ti, _pi: pi }); }); });
     all.sort((a, b) => a._rank - b._rank || a._ti - b._ti || a._pi - b._pi);
     all.forEach((f, i) => { f.order = i + 1; delete f.merged; delete f.mergedInto; });
-    v.fixtures = all; v.bookInfo = { teams: ps.length, linked: all.filter(f => rk(f) != null).length, pages: all.length, hasSeq: !!ord.length };
+    v.fixtures = all; v.bookInfo = { teams: ps.length, linked: all.filter(f => rk(f) != null).length, pages: all.length, hasSeq: !!ord.length, missing: all.filter(f => rk(f) == null).map(f => `${f.headerName || f.mdName || '(이름 없음)'} (${pogTeam(f._pog)})`) };
     renderViewer();
     bookLoaded(book); // 불러오기 끝나면 알림 (사용자)
   } catch (e) { if (v.pog === book) $('#vw-pages').innerHTML = `<div class="mut pad">취합본을 만들지 못했어요: ${e.code || e.message}</div>`; }
@@ -5939,6 +5942,7 @@ function renderViewer() {
   const bk = v.pog._merged ? v.bookInfo : null;
   $('#vw-title').textContent = bk ? `${pogStore(v.pog)} · POG 취합본 (팀 ${bk.teams}개 최종본 · 보기 전용)${bk.hasSeq ? ` · 도면 번호 찾은 페이지 ${bk.linked} / ${bk.pages}` : ' · 온라인 도면 번호가 없어 팀 순서'}`
     : `${pogTitle(v.pog)} · 최종 ${fmtDate(v.pog.finalizedAt)}${v.pog.manager ? ' · ' + v.pog.manager : ''}`;
+  $('#vw-title').title = bk?.missing?.length ? '도면 번호를 못 찾은 페이지 (같은 팀 POG의 바로 앞 페이지 뒤에 놓임):\n' + bk.missing.join('\n') : '';
   const wrap = $('#vw-pages'); wrap.innerHTML = '';
   const pogV = v.pog;
   const cover = buildCover(pogV, { editable: false }); syncCover(cover, pogV); wrap.append(cover);
