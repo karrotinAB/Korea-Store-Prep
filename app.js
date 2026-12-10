@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261210b';
+const APP_VER = '20261210c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3027,10 +3027,15 @@ async function printPages(container, pog) {
   const moved = $$('.page', container).map(pg => [pg, pg.parentNode, pg.nextSibling]);
   const root = h('div', { id: 'print-root' });
   moved.forEach(([pg]) => root.append(pg));
+  // 타공 구멍 (사용자: PDF에서만 구멍이 크고 듬성듬성하게 나옴, 화면은 괜찮음) → 인쇄하는 동안만 radial-gradient 무늬를 같은 크기의 SVG 그림 한 칸으로 바꿔 반복, 끝나면 되돌림
+  const perfOld = $$('.perf', root).map(e => { const bs = (e.style.backgroundSize || '').match(/([\d.]+)px\s+([\d.]+)px/), rr = (e.style.backgroundImage || '').match(/(?:#9e9e9e|rgb\(158,\s*158,\s*158\))\s+([\d.]+)px/); if (!bs || !rr) return null;
+    const px = +bs[1], py = +bs[2], r = +rr[1] + 0.25, old = e.style.backgroundImage;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${py}" viewBox="0 0 ${px} ${py}"><circle cx="${px / 2}" cy="${py / 2}" r="${r}" fill="#9e9e9e"/></svg>`;
+    e.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`; return [e, old]; }).filter(Boolean);
   document.body.append(root); document.body.classList.add('printing');
   let back = false;
   const putBack = () => { if (back) return; back = true; window.removeEventListener('afterprint', putBack);
-moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); root.remove(); document.body.classList.remove('printing'); };
+moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); perfOld.forEach(([e, old]) => { e.style.backgroundImage = old; }); root.remove(); document.body.classList.remove('printing'); };
   window.addEventListener('afterprint', putBack);
   try { window.print(); } finally { setTimeout(putBack, 500); pr.done(`✅ PDF 인쇄 창이 닫혔어요 · ${moved.length}쪽 (저장했으면 내려받기 폴더에 있어요)`); }
 }
