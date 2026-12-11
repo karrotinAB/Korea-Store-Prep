@@ -86,6 +86,7 @@
       const br = box.getBoundingClientRect();
       for (const el of box.querySelectorAll('div')) {
         if (/^(obj|prop)\d+$/.test(el.id) || el.closest('div[id^="obj"], div[id^="prop"]') || el.querySelector('div[id^="obj"], div[id^="prop"]')) continue;
+        if (el.closest('[id^="memo"]')) continue; // POG 사이트 메모(노란 글상자)는 매대 판이 아님 (사용자)
         const cs = win.getComputedStyle(el), c = cs.backgroundColor, bg = bgOf(cs);
         if (cs.display === 'none' || (!bg && (!c || /rgba\(0, 0, 0, 0\)|transparent|rgb\(255, 255, 255\)/.test(c)))) continue;
         const r = el.getBoundingClientRect();

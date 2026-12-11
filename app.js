@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261211a';
+const APP_VER = '20261211b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3311,7 +3311,15 @@ function autoType(fx) {
   const t = siteTypeOf(fx); return t ? { ...fx, fixtureType: t, _autoType: true } : fx;
 }
 // 이미 가져온 페이지도 회색 판 밖 제품은 안 보이게 (사용자: 다시 가져오기 없이). 붙여넣은 묶음 제품은 그대로
+// POG 사이트 메모(노란 글상자, id 'memo…')는 매대 판이 아님 (사용자: 메모가 매대처럼 회색 판으로 들어와 매대가 넓어졌음)
+const isMemoPanel = p => /^memo/i.test(p?.id || '') || /memo/i.test(p?.cls || '');
+// + 매대 몸통(md-body)이 아니고 제품·집기가 하나도 안 걸친 판이 POG 사이트 메모 자리(src.memos)와 겹치면 메모 판으로 봄 (예전에 가져온 POG)
+const memoPanelOf = fx => { const ms = fx?.src?.memos || [], objs = [...(fx?.items || []), ...(fx?.props || [])];
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  return p => isMemoPanel(p) || (!/^md-body/.test(p.id || '') && ms.some(m => m.w && m.h && hit(p, m)) && !objs.some(o => hit(p, o))); };
+const noMemoPanels = fx => { if (!fx?.panels?.length) return fx; const bad = memoPanelOf(fx); return fx.panels.some(bad) ? { ...fx, panels: fx.panels.filter(p => !bad(p)) } : fx; };
 function dropOutside(fx) {
+  fx = noMemoPanels(fx);
   if (!fx || fx.kind === 'free' || !(fx.items || []).length) return fx;
   const blk = new Set((fx.blocks || []).flatMap(b => (b.items || []).map(String)));
   const base = fx.items.filter(o => !blk.has(String(o.id)));
@@ -3326,7 +3334,7 @@ const isPipe = p => p.opt === 'Y' || /파이프/.test(p.kind || '');
 const isShelf = p => !isPipe(p) && /선반/.test(p.kind || '');
 const autoShelfPipe = (sh, pi) => [sh ? `선반 ${sh}` : '', pi ? `파이프 ${pi}` : ''].filter(Boolean).join(' / ');
 function pagesFromGrab(f, i) {
-  const panels = f.panels || [];
+  f = noMemoPanels(f); const panels = f.panels || []; // POG 사이트 노란 메모는 판 아님
   const { inside, outside } = splitOutside(f.items || [], f.props || [], panels, f.src); // 매대 밖 제품은 버림 (사용자 결정: 아예 안 가져옴)
   // 제품이 하나도 없는 칸은 페이지를 만들지 않음 (사용자)
   const bays = splitBays(inside, f.props || [], f.bayCount ?? null, panels).filter(b => b.items.length);
