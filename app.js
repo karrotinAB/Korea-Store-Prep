@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261211b';
+const APP_VER = '20261211c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3321,11 +3321,14 @@ const noMemoPanels = fx => { if (!fx?.panels?.length) return fx; const bad = mem
 function dropOutside(fx) {
   fx = noMemoPanels(fx);
   if (!fx || fx.kind === 'free' || !(fx.items || []).length) return fx;
+  // 판단은 이 페이지 원래 제품 모두로 (사용자: 매대 나누기 후 숨겨져 있던 제품이 나타남 — 묶음 제품을 빼고 남은 몇 개로만 보면 '전부 밖 → 그대로 둠'이 돼서 숨김이 풀렸음).
+  // 저장된 제품 자리는 묶음으로 옮기기 전 자리라 그대로 비교 가능. 다른 페이지에서 붙여넣은 묶음 제품은 판단에서 빼고, 묶음 제품은 숨기지 않음
   const blk = new Set((fx.blocks || []).flatMap(b => (b.items || []).map(String)));
-  const base = fx.items.filter(o => !blk.has(String(o.id)));
+  const pst = new Set((fx.blocks || []).filter(b => b.pasted).flatMap(b => (b.items || []).map(String)));
+  const base = fx.items.filter(o => !pst.has(String(o.id)));
   const { outside } = splitOutside(base, fx.props || [], fx.panels || [], fx.src);
-  if (!outside.length) return fx;
-  const out = new Set(outside.map(o => String(o.id)));
+  const out = new Set(outside.map(o => String(o.id)).filter(id => !blk.has(id)));
+  if (!out.size) return fx;
   return { ...fx, items: fx.items.filter(o => !out.has(String(o.id))) };
 }
 // 북마클릿이 읽은 매대 한 줄 → POG 페이지 목록 (칸 나누기·매대 밖 제품 빼기). 처음 가져오기·다시 가져오기에서 같이 씀
