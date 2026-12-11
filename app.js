@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261210e';
+const APP_VER = '20261211a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -5557,7 +5557,6 @@ async function openHeaderPicker(pog, fx, after) {
     const mine = new Set([...used, ...(curG ? [curG.id] : []), ...(v.groups || []).filter(g => g.team === team).map(g => g.id)]);
     order = order.filter(id => mine.has(id) && !others.has(id));
   }
-  const mods = await dwMods(v); // 도면 매대 타입·사이즈 (사용자)
   // 확대·축소 (사용자): － / ＋ 버튼, Ctrl(또는 Alt) + 마우스 휠
   let zoom = 1;
   const view = drawingView(v, { used, others, selId: curG?.id || null, onPick: g => {
@@ -5565,9 +5564,8 @@ async function openHeaderPicker(pog, fx, after) {
       const ug = undoGroup(); saveFx(pog.id, fx.id, 'headerName', g.ko, ug); saveFx(pog.id, fx.id, 'drawingRef', ref, ug);
       const blk = state.pageEls.get(fx.id), inp = blk?.querySelector('[data-f="headerName"]'); if (inp) inp.value = g.ko;
       fx.drawingRef = ref; fx.headerName = g.ko;
-      const ty = dwTypeOf(mods, g);
-      if (ty) setFxType(pog, fx, ty, ug, true);
-      close(); toast(`헤더에 '${g.ko}'를 넣었어요${ty ? ` · 매대 타입 ${ty}` : ''}`); after?.();
+      // 매대 타입은 POG 사이트 사이즈로 (사용자: 도면 연결하면 '벽매대 2700'이 들어갔음). 도면 매대 타입은 '📏 도면 매대 타입 넣기' 버튼으로만
+      close(); toast(`헤더에 '${g.ko}'를 넣었어요`); after?.();
     }, seq: order.length ? { order } : null });
   const box = h('div', { class: 'hp-zoombox' }, view);
   const zlab = h('span', { class: 'hp-zlab' }, '100%');
@@ -5829,13 +5827,12 @@ async function openPogDwLink(pog) {
       h('label', { class: 'pdl-over' }, over, ' 이미 적어 둔 매대명도 도면 매대 이름으로 바꾸기'),
       h('p', { class: 'mut' }, `연결 안 된 페이지 ${pages.length}장 중 ${hit.length}장에 비슷한 이름의 도면 매대를 찾았어요. 맞는 것만 체크된 채로 두고 '연결하기'를 누르세요. 틀린 건 나중에 '다시 연결'로 바꿀 수 있어요.`),
       list, h('div', { class: 'modal-act' }, h('button', { class: 'btn primary', onclick: async () => {
-        const ug = undoGroup(), mods = await dwMods(v); let n = 0;
+        const ug = undoGroup(); let n = 0;
         for (const r of hit) {
           if (!checks.get(r.f.id)?.checked) continue;
           const g = r.best.g, ref = { storeId: st0.id, vId: v.id, vNo: v.no, gid: g.id, ko: g.ko };
           if (!r.f.headerName || over.checked) { saveFx(pog.id, r.f.id, 'headerName', g.ko, ug); r.f.headerName = g.ko; const inp = state.pageEls.get(r.f.id)?.querySelector('[data-f="headerName"]'); if (inp) inp.value = g.ko; }
-          saveFx(pog.id, r.f.id, 'drawingRef', ref, ug); r.f.drawingRef = ref; n++;
-          setFxType(pog, r.f, dwTypeOf(mods, g), ug, false);
+          saveFx(pog.id, r.f.id, 'drawingRef', ref, ug); r.f.drawingRef = ref; n++; // 매대 타입은 안 바꿈 (POG 사이트 사이즈로)
         }
         close2(); toast(`${n}장을 연결했어요 (Ctrl+Z로 되돌릴 수 있어요)`); setTimeout(paint, 700);
       } }, '연결하기'))), { wide: true });
