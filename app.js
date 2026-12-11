@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261211c';
+const APP_VER = '20261211d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -703,10 +703,10 @@ function buildCanvas(fx, W, H, onItem, { lazy = false, blockUI = false, noCut = 
   const clipOf = new Map(); // 묶음 자르기: 묶음 id → 잘린 네모 안 층
   const layer = o => (o._b && (clipOf.get(o._b) || grpOf.get(o._b))) || baseEl;
   if (hasBlocks) {
-    const sets = [{ id: null }, ...fx._blocks];
+    const sets = [{ id: null }, ...fx._blocks], zOn = fx._blocks.some(b => b.z != null); // 앞뒤 순서를 정한 페이지만 묶음마다 층 (사용자)
     for (const b of sets) {
       const mem = [...panels, ...props, ...items].filter(o => (o._b || null) === b.id);
-      if (b.id) { const gEl = h('div', { class: 'cv-bgrp', 'data-b': b.id }); grpOf.set(b.id, gEl); (b.base ? baseEl : inner).append(gEl); }
+      if (b.id) { const gEl = h('div', { class: 'cv-bgrp', 'data-b': b.id }); if (zOn) gEl.style.zIndex = blockZ(fx._blocks, b); grpOf.set(b.id, gEl); (b.base ? baseEl : inner).append(gEl); }
       if (!mem.length) continue;
       const bx0 = Math.min(...mem.map(o => o.x)), by0 = Math.min(...mem.map(o => o.y)), bx1 = Math.max(...mem.map(o => o.x + o.w)), by1 = Math.max(...mem.map(o => o.y + Math.max(o.h || 0, 4)));
       // 옮겨 온 매대(묶음)도 따로 자르기 (사용자): b.cut = 묶음 범위에서 남길 부분 비율 → 그 네모 밖은 숨김 (PPT도 되게 overflow로)
@@ -1011,7 +1011,7 @@ function withBlocks(fx) {
   if (!bl.length && !fx.base) return fx;
   const ofI = new Map(), ofP = new Map();
   bl.forEach(b => { (b.items || []).forEach(id => ofI.set(String(id), b)); (b.props || []).forEach(id => ofP.set(String(id), b)); });
-  const base = { id: BASE, base: true, dx: fx.base?.dx || 0, dy: fx.base?.dy || 0, s: fx.base?.s || 1, sx: fx.base?.sx, sy: fx.base?.sy };
+  const base = { id: BASE, base: true, dx: fx.base?.dx || 0, dy: fx.base?.dy || 0, s: fx.base?.s || 1, sx: fx.base?.sx, sy: fx.base?.sy, z: fx.base?.z };
   const raw = new Map(), add = (g, o) => { const r = raw.get(g.id) || { x0: Infinity, y0: Infinity }; r.x0 = Math.min(r.x0, o.x); r.y0 = Math.min(r.y0, o.y); raw.set(g.id, r); };
   const gI = o => ofI.get(String(o.id)) || base, gP = o => ofP.get(String(o.id)) || base;
   (fx.items || []).forEach(o => add(gI(o), o)); (fx.props || []).forEach(o => add(gP(o), o)); (fx.panels || []).forEach(o => add(base, o));
@@ -2250,10 +2250,12 @@ function splitSection(pog, fx, block) {
     bl.length || fx.base ? h('p', { class: 'se-help' }, "그림의 '✥' 표시를 끌면 옮겨지고, 오른쪽 아래 작은 네모를 끌면 가로·세로가 따로 바뀌어요 (Shift를 누르고 끌면 비율 그대로). 제품 사진은 찌그러지지 않게 비율을 지켜요. 누르면 골라져요.") : null,
     selBase ? h('div', { class: 'se-kid' }, h('span', {}, '선택: ', h('b', {}, '원래 매대'), ` · 크기 ${pct(fx.base)}`)) : null,
     selBase ? sizeInputs(pog, fx, BASE, fx.base) : null,
+    selBase && bl.length ? zBtns(pog, fx, BASE) : null,
     selBase ? h('div', { class: 'se-btns' }, btn('제자리로', () => saveGroup(pog.id, fx, BASE, { dx: 0, dy: 0 }), 'ghost'), btn('원래 크기', () => saveGroup(pog.id, fx, BASE, { s: 1, sx: 1, sy: 1 }), 'ghost'),
       fx.base ? btn('처음 상태로', () => resetBase(pog.id, fx), 'ghost') : null) : null,
     sel ? h('div', { class: 'se-kid' }, h('span', {}, '선택한 묶음: ', h('b', {}, `묶음 ${bl.indexOf(sel) + 1}`), ` · 제품 ${(sel.items || []).length}개 · 크기 ${pct(sel)}`)) : null,
     sel ? sizeInputs(pog, fx, sel.id, sel) : null,
+    sel ? zBtns(pog, fx, sel.id) : null,
     sel && state.crop?.bid === sel.id ? h('div', { class: 'se-btns' }, h('p', { class: 'se-help' }, '파란 네모 안만 남아요. 다 맞추면 [✓ 자르기] (Enter), 그만두려면 Esc.'),
       h('button', { class: 'btn small primary', onclick: () => applyCrop(pog.id, fx) }, '✓ 자르기'),
       sel.cut ? h('button', { class: 'btn small ghost', onclick: () => clearCrop(pog.id, fx, sel.id) }, '자르기 없애기') : null,
@@ -2264,6 +2266,10 @@ function splitSection(pog, fx, block) {
       btn('원래 크기', () => saveGroup(pog.id, fx, sel.id, { s: 1, sx: 1, sy: 1 }), 'ghost'),
       btn('묶음 풀기', () => saveBlocks(pog.id, fx, bl.filter(b => b.id !== sel.id), sel), 'ghost'), btn('🗑 삭제 (Delete)', () => deleteBlock(pog.id, fx, sel), 'ghost danger')) : null);
 }
+// 고른 매대 앞뒤 순서 버튼 (사용자)
+const zBtns = (pog, fx, bid) => h('div', { class: 'se-btns' },
+  h('button', { class: 'btn small', title: '겹치면 이 매대가 다른 매대를 덮어요', onclick: () => setBlockZ(pog.id, fx, bid, 1) }, '⬆ 맨 앞으로'),
+  h('button', { class: 'btn small ghost', title: '겹치면 다른 매대 뒤로 가려져요', onclick: () => setBlockZ(pog.id, fx, bid, -1) }, '⬇ 맨 뒤로'));
 // 가로 %·세로 % 숫자로 맞추기 (사용자: 가로·세로 각각 크기 조절)
 function sizeInputs(pog, fx, bid, g) {
   const cur = k => Math.round(((k === 'x' ? g?.sx : g?.sy) ?? g?.s ?? 1) * 100);
@@ -2348,6 +2354,21 @@ function splitPointer(e, block) {
   };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   window.addEventListener('pointerdown', down2, true);
+}
+/* 매대(묶음) 앞뒤 순서 (사용자: 고른 매대를 맨 앞으로) — 묶음 b.z · 원래 매대 fx.base.z. 정한 적 없으면 원래 매대 0, 묶음은 만든 순서(1, 2…).
+   한 번이라도 정하면 묶음마다 한 층(z-index)이 되어, 앞 묶음의 제품이 뒤 묶음 제품을 모두 덮음 */
+const blockZ = (all, b) => b.z ?? (b.base ? 0 : all.filter(x => !x.base).indexOf(b) + 1);
+function setBlockZ(pogId, fx, bid, dir) {
+  const all = withBlocks(fx)._blocks || []; if (all.length < 2) return toast('앞뒤를 바꿀 다른 매대가 없어요');
+  const order = all.map((b, i) => ({ id: b.id, z: blockZ(all, b), i })).sort((a, b) => a.z - b.z || a.i - b.i).map(o => o.id).filter(id => id !== bid);
+  if (dir > 0) order.push(bid); else order.unshift(bid);
+  const zOf = id => order.indexOf(id) + 1, ug = undoGroup();
+  const list = (fx.blocks || []).map(b => ({ ...b, z: zOf(b.id) }));
+  if (!fx.frame) { const fr = cvBox(fx); saveFx(pogId, fx.id, 'frame', fr, ug); fx.frame = fr; }
+  const nb = { dx: 0, dy: 0, s: 1, ...(fx.base || {}), z: zOf(BASE) };
+  saveFx(pogId, fx.id, 'blocks', list, ug); fx.blocks = list;
+  saveFx(pogId, fx.id, 'base', nb, ug); fx.base = nb;
+  rebuildPage(fx.id, bid);
 }
 function saveBlocks(pogId, fx, list, unbake, keepSel = null) {
   const ug = undoGroup();
