@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261214d';
+const APP_VER = '20261214e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -5530,15 +5530,16 @@ function groupEditor(v) {
   nameInp?.addEventListener('keydown', e => { if (e.key === 'Enter') rename(); });
   // 이름으로 나누기 (사용자: 광주충장NC점 'CADA/reobrix 자동차블럭 · RC카(키)/미니카 생잡미니카 · 생잡 미니카'처럼 글자 인식이 줄을 붙여 읽어 [나누기]로 더 안 나뉨)
   // 한 줄에 매대 하나씩 적으면 칸을 그 수만큼 나란히(또는 위아래로) 나눔. 칸 폭은 이름 길이에 맞춰 대략
-  const multiInp = g1 ? h('textarea', { class: 'se-input dw-multi', rows: 3, placeholder: '한 줄에 매대 이름 하나씩\n예)\nCADA/reobrix 자동차블럭\nRC카(키)/미니카 생잡미니카' }) : null;
-  const multiDir = g1 ? h('select', { class: 'nb-sel' }, h('option', { value: 'x' }, '왼쪽 → 오른쪽 (나란히)'), h('option', { value: 'y' }, '위 → 아래 (쌓임)')) : null;
-  if (multiDir) multiDir.value = g1.w >= g1.h ? 'x' : 'y';
-  if (multiInp) { const dk = dw.vId + '|' + g1.id; if (dw.multiDraft?.k === dk) { multiInp.value = dw.multiDraft.t; multiDir.value = dw.multiDraft.d || multiDir.value; } // 패널을 다시 그려도 적던 글 그대로
+  const gU = sel.length ? (() => { const x = Math.min(...sel.map(g => g.x)), y = Math.min(...sel.map(g => g.y)); return { ...sel[0], x, y, w: Math.max(...sel.map(g => g.x + g.w)) - x, h: Math.max(...sel.map(g => g.y + g.h)) - y, fs: Math.max(...sel.map(g => g.fs || 0)) || sel[0].fs }; })() : null; // 여러 칸을 고르면 합친 범위를 나눔 (사용자: 글자 중간에서 잘린 '애니굿 | 즈2 애니굿즈1')
+  const multiInp = gU ? h('textarea', { class: 'se-input dw-multi', rows: 3, placeholder: '한 줄에 매대 이름 하나씩\n예)\nCADA/reobrix 자동차블럭\nRC카(키)/미니카 생잡미니카' }) : null;
+  const multiDir = gU ? h('select', { class: 'nb-sel' }, h('option', { value: 'x' }, '왼쪽 → 오른쪽 (나란히)'), h('option', { value: 'y' }, '위 → 아래 (쌓임)')) : null;
+  if (multiDir) multiDir.value = gU.w >= gU.h ? 'x' : 'y';
+  if (multiInp) { const dk = dw.vId + '|' + sel.map(g => g.id).join(','); if (dw.multiDraft?.k === dk) { multiInp.value = dw.multiDraft.t; multiDir.value = dw.multiDraft.d || multiDir.value; } // 패널을 다시 그려도 적던 글 그대로
     const keep = () => { dw.multiDraft = { k: dk, t: multiInp.value, d: multiDir.value }; }; multiInp.addEventListener('input', keep); multiDir.addEventListener('change', keep); }
   const splitNames = () => {
     const names = multiInp.value.split('\n').map(t => t.trim()).filter(Boolean);
     if (names.length < 2) { alert('나눌 이름을 두 줄 이상 적어 주세요 (한 줄에 매대 하나).'); return; }
-    const g = g1, X = multiDir.value === 'x', lh = g.fs || Math.min(g.h, g.w);
+    const g = gU, X = multiDir.value === 'x', lh = g.fs || Math.min(g.h, g.w), ids = new Set(sel.map(x => x.id));
     const cw = t => Math.max(1, ...t.split(/[\s\/]+/).map(w => [...w].reduce((a, c) => a + (/[가-힣]/.test(c) ? 1 : /[A-Za-z0-9]/.test(c) ? 0.6 : 0.4), 0)));
     const ws = names.map(t => X ? cw(t) : 1), tot = ws.reduce((a, b) => a + b, 0); let acc = 0;
     const pieces = names.map((t, i) => {
@@ -5546,7 +5547,7 @@ function groupEditor(v) {
       const box = X ? { x: g.x + g.w * a, y: g.y, w: g.w * (b - a), h: g.h } : { x: g.x, y: g.y + g.h * a, w: g.w, h: g.h * (b - a) };
       return { id: i ? nextId() : g.id, ...makeGroup([{ text: t, ...box, lh: Math.min(lh, box.h) }]), ...(g.team ? { team: g.team } : {}) };
     });
-    save(groups.flatMap(x => x.id === g.id ? pieces : [x]), `'${g.ko}'를 이름 ${pieces.length}개로 나눴어요`);
+    save([...groups.filter(x => !ids.has(x.id)), ...pieces], `${sel.length > 1 ? `고른 ${sel.length}칸을` : `'${g.ko}'를`} 이름 ${pieces.length}개로 나눴어요`);
   };
   // 고른 매대의 팀 정하기 (사용자: 도면 팀별 보기). 비우면 POG 연결로 자동
   const teams = dwTeamList(v);
@@ -5573,7 +5574,7 @@ function groupEditor(v) {
       sel.length ? h('button', { class: 'btn small ghost', onclick: () => { dw.picks = new Set(); paintPicks(); renderDwSide(); } }, '고른 것 지우기') : null),
     g1 && !g1.parts ? h('div', { class: 'tr-why' }, '예전에 올린 도면이라 나눌 수 없어요. 다시 올리면 돼요.') : null,
     g1 ? h('div', {}, h('label', { class: 'se-lab' }, '고른 매대 이름 고치기'), h('div', { class: 'se-btns' }, nameInp, h('button', { class: 'btn small', onclick: rename }, '고치기'))) : null,
-    g1 ? h('div', {}, h('label', { class: 'se-lab' }, '이름으로 나누기 (한 줄에 매대 하나)'), h('p', { class: 'se-help' }, '[나누기]로 더 안 나뉘면 매대 이름을 줄마다 적고 나누세요. 칸은 이름 길이에 맞춰 대략 나뉘어요.'),
+    gU ? h('div', {}, h('label', { class: 'se-lab' }, '이름으로 나누기 (한 줄에 매대 하나)'), h('p', { class: 'se-help' }, '[나누기]로 더 안 나뉘거나 글자 중간에서 잘렸으면, 그 칸들을 모두 고르고 매대 이름을 줄마다 적어 나누세요. 고른 칸을 합친 범위를 이름 길이에 맞춰 대략 나눠요.'),
       multiInp, h('div', { class: 'se-btns' }, multiDir, h('button', { class: 'btn small', onclick: splitNames }, '이름으로 나누기'))) : null,
     v.kind === 'pdf' ? h('p', { class: 'se-help' }, 'PDF·AI 도면은 빨간 매대명을 글자 인식으로 읽어서 틀린 글자가 있을 수 있어요(예: 1 → ], 덤 → 팀). 칸을 하나 골라 이름을 고치세요.') : null), teamSec);
 }
