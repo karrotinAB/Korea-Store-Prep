@@ -1318,3 +1318,5 @@ nav button { padding: 7px 10px; }
 @keyframes hs-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2.5%) rotate(-2deg); } }
 @keyframes hs-jump { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-16%) scale(1.05, .95); } 70% { transform: translateY(0) scale(1.06, .92); } 100% { transform: translateY(0) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .home-scene .hs { animation: none !important; } }
+/* 도면 '이름으로 나누기' 글 칸 */
+.dw-multi { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; min-height: 64px; }
