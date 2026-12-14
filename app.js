@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261214b';
+const APP_VER = '20261214c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -5532,7 +5532,7 @@ function groupEditor(v) {
     const names = multiInp.value.split('\n').map(t => t.trim()).filter(Boolean);
     if (names.length < 2) { alert('나눌 이름을 두 줄 이상 적어 주세요 (한 줄에 매대 하나).'); return; }
     const g = g1, X = multiDir.value === 'x', lh = g.fs || Math.min(g.h, g.w);
-    const cw = t => Math.max(1, ...t.split(/\s+/).map(w => [...w].reduce((a, c) => a + (/[가-힣]/.test(c) ? 1 : /[A-Za-z0-9]/.test(c) ? 0.6 : 0.4), 0)));
+    const cw = t => Math.max(1, ...t.split(/[\s\/]+/).map(w => [...w].reduce((a, c) => a + (/[가-힣]/.test(c) ? 1 : /[A-Za-z0-9]/.test(c) ? 0.6 : 0.4), 0)));
     const ws = names.map(t => X ? cw(t) : 1), tot = ws.reduce((a, b) => a + b, 0); let acc = 0;
     const pieces = names.map((t, i) => {
       const a = acc / tot, b = (acc += ws[i]) / tot;
