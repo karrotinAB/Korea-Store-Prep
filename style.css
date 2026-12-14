@@ -356,6 +356,8 @@ nav button.on { background: rgba(255,255,255,.24); opacity: 1; font-weight: 700;
 .gl-add input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
 .gl-add select, .gl-add .btn { flex: none; }
 .gl-table { width: 100%; border-collapse: collapse; }
+.gl-table .gl-sel-col { width: 28px; text-align: center; } /* 골라서 지우기 체크 */
+.gl-info .gl-delsel { margin-right: 6px; }
 .gl-table th { text-align: left; font-size: 12px; color: var(--mut); font-weight: 500; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .gl-table td { padding: 4px; border-bottom: 1px solid #f0f1f3; }
 .gl-table td input { width: 100%; border: 1px solid transparent; border-radius: 5px; padding: 6px 8px; font: inherit; }

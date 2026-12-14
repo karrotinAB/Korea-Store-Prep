@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261211d';
+const APP_VER = '20261214a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -6706,14 +6706,23 @@ function renderGlossary() {
     : !CATS.includes(state.glCat) ? `예전 분류예요. 필요한 이름은 검색해서 분류를 바꾸고, 나머지는 지워주세요.` : '';
   const showCode = q ? rows.some(g => CODE_CATS.includes(g.cat)) : CODE_CATS.includes(state.glCat);
   const showMake = q ? rows.some(g => MAKE_CATS.includes(g.cat)) : MAKE_CATS.includes(state.glCat);
+  const ed = canEdit('glossary'); // 관리자만 편집, 나머지는 보기
+  // 골라서 지우기 (사용자: 고리·집기 선택 삭제) — 지금 보이는 줄 중 체크한 것만
+  const sel = state.glSel || (state.glSel = new Set()), vis = new Set(rows.map(g => g.id));
+  [...sel].forEach(id => { if (!vis.has(id)) sel.delete(id); });
+  const selBtn = h('button', { class: 'btn danger small gl-delsel', type: 'button', onclick: () => glDeleteSel() });
+  const allCb = h('input', { type: 'checkbox', title: '보이는 이름 모두 고르기' });
+  const paintSel = () => { selBtn.textContent = `🗑 고른 ${sel.size}개 삭제`; selBtn.classList.toggle('hidden', !sel.size);
+    allCb.checked = !!rows.length && sel.size === rows.length; allCb.indeterminate = !!sel.size && sel.size < rows.length; };
+  allCb.addEventListener('change', () => { rows.forEach(g => allCb.checked ? sel.add(g.id) : sel.delete(g.id)); body.querySelectorAll('.gl-sel').forEach(c => { c.checked = allCb.checked; }); paintSel(); });
   $('#gl-head').innerHTML = '';
-  $('#gl-head').append(h('tr', {}, showCode ? h('th', { class: 'gl-code-col' }, '제품코드') : null, q ? h('th', { class: 'gl-cat-col' }, '분류') : null, h('th', {}, '이름'), showMake ? h('th', { class: 'gl-make-col', title: '체크하면 선반·고리·집기 수량 엑셀의 1번 시트(선반·파이프·제작비품)에 들어가요' }, '제작필요') : null, h('th', {})));
+  $('#gl-head').append(h('tr', {}, ed ? h('th', { class: 'gl-sel-col' }, allCb) : null, showCode ? h('th', { class: 'gl-code-col' }, '제품코드') : null, q ? h('th', { class: 'gl-cat-col' }, '분류') : null, h('th', {}, '이름'), showMake ? h('th', { class: 'gl-make-col', title: '체크하면 선반·고리·집기 수량 엑셀의 1번 시트(선반·파이프·제작비품)에 들어가요' }, '제작필요') : null, h('th', {})));
 
   body.innerHTML = '';
-  if (!rows.length) body.append(h('tr', {}, h('td', { colspan: 2 + (q ? 1 : 0) + (showCode ? 1 : 0) + (showMake ? 1 : 0), class: 'mut pad' },
+  if (!rows.length) body.append(h('tr', {}, h('td', { colspan: 2 + (ed ? 1 : 0) + (q ? 1 : 0) + (showCode ? 1 : 0) + (showMake ? 1 : 0), class: 'mut pad' },
     q ? '저장된 이름이 없어요. 위 칸에서 바로 추가할 수 있어요.' : '등록된 이름이 없어요.')));
-  const ed = canEdit('glossary'); // 관리자만 편집, 나머지는 보기
   // 관리자: 지금 분류의 이름을 한꺼번에 지우기 (사용자: 집기 28개 다 삭제)
+  if (ed && rows.length) { $('#gl-info').append(selBtn); paintSel(); }
   if (ed && !q && rows.length) $('#gl-info').append(h('button', { class: 'btn ghost danger small gl-delall', type: 'button', onclick: () => glDeleteAll(state.glCat) }, `🗑 '${catLabel(state.glCat)}' 모두 삭제 (${rows.length}개)`));
   rows.forEach(g => {
     const inp = (f) => {
@@ -6748,7 +6757,10 @@ function renderGlossary() {
       });
       makeCell = h('td', { class: 'tc' }, cb);
     }
-    body.append(h('tr', {}, codeCell, catCell, h('td', {}, inp('ko')), makeCell,
+    let selCell = null;
+    if (ed) { const cb = h('input', { type: 'checkbox', class: 'gl-sel', checked: sel.has(g.id), title: '골라서 지우기' });
+      cb.addEventListener('change', () => { cb.checked ? sel.add(g.id) : sel.delete(g.id); paintSel(); }); selCell = h('td', { class: 'tc gl-sel-col' }, cb); }
+    body.append(h('tr', {}, selCell, codeCell, catCell, h('td', {}, inp('ko')), makeCell,
       h('td', { class: 'tc' }, h('span', {}, // ⓘ 이 단어 기록은 직원 모두, 삭제는 관리자만
         h('button', { class: 'gl-i', type: 'button', title: g.updatedBy ? `마지막 수정: ${nameOf(g.updatedBy)} · ${fmtDate(g.updatedAt)}` : '이 이름 변경 기록 보기', onclick: () => showGlLog(g) }, 'ⓘ'),
         ed ? h('button', { class: 'btn ghost danger small', onclick: async () => {
@@ -6758,6 +6770,22 @@ function renderGlossary() {
         } }, '삭제') : null))));
   });
   renderGlHint();
+}
+// 체크한 이름만 지우기 (사용자)
+async function glDeleteSel() {
+  const ids = state.glSel || new Set(), list = [...glossaryOf(state.glCat), ...($('#gl-q').value.trim() ? glSearch($('#gl-q').value.trim()) : [])].filter((g, i, a) => ids.has(g.id) && a.findIndex(x => x.id === g.id) === i);
+  if (!list.length) return;
+  const names = list.slice(0, 8).map(g => '· ' + (g.ko || '')).join('\n') + (list.length > 8 ? `\n… 외 ${list.length - 8}개` : '');
+  if (!confirm(`고른 이름 ${list.length}개를 삭제할까요?\n${names}\n\n이미 만든 POG 페이지에 적어 둔 이름은 그대로 남아요.`)) return;
+  try {
+    for (let i = 0; i < list.length; i += 400) {
+      const b = writeBatch(db);
+      list.slice(i, i + 400).forEach(g => b.delete(doc(db, 'glossary', g.id)));
+      await b.commit();
+    }
+    list.forEach(g => { glLog(g, 'delete', [{ f: 'ko', from: g.ko || '', to: '' }]); ids.delete(g.id); });
+    toast(`${list.length}개를 삭제했어요`);
+  } catch (e) { alert('삭제하다가 멈췄어요: ' + (e.code || e.message) + '\n다시 누르면 남은 것을 지워요.'); }
 }
 async function glDeleteAll(cat) {
   const list = glossaryOf(cat), name = catLabel(cat);
