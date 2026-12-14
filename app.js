@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261214c';
+const APP_VER = '20261214d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -4536,6 +4536,11 @@ async function analyzePdf(file, say = () => { }, words = [], labels = null) { //
     const run = (k, dx, dy) => { const x = k % cw, y = (k - x) / cw; let n = 1; for (let t = 1; t < 4; t++) { const nx = x + dx * t, ny = y + dy * t; if (nx < 0 || ny < 0 || nx >= cw || ny >= ch || !mask[ny * cw + nx]) break; n++; } for (let t = 1; t < 4; t++) { const nx = x - dx * t, ny = y - dy * t; if (nx < 0 || ny < 0 || nx >= cw || ny >= ch || !mask[ny * cw + nx]) break; n++; } return n; };
     const kill = [];
     for (const pts of big) for (const k of pts) if (Math.min(run(k, 1, 0), run(k, 0, 1)) < 3) kill.push(k);
+    // 굵은 빨간 긴 선(테두리·벽 선)도 지움 (사용자: 광주충장NC점 '키링/참류'·'슬리퍼'가 아래 빨간 굵은 선에 붙어 한 덩어리가 됐고, 글자보다 훨씬 큰 덩어리는 버려서 매대명이 안 잡혔음).
+    // 가로·세로로 25pt 넘게 곧게 이어진 빨간 점 = 선 (글자 한 획은 그보다 훨씬 짧음)
+    if (big.length) { const L = 25 * SC;
+      for (let y = 0; y < ch; y++) { let s = -1; for (let x = 0; x <= cw; x++) { const on = x < cw && mask[y * cw + x]; if (on && s < 0) s = x; else if (!on && s >= 0) { if (x - s >= L) for (let t = s; t < x; t++) kill.push(y * cw + t); s = -1; } } }
+      for (let x = 0; x < cw; x++) { let s = -1; for (let y = 0; y <= ch; y++) { const on = y < ch && mask[y * cw + x]; if (on && s < 0) s = y; else if (!on && s >= 0) { if (y - s >= L) for (let t = s; t < y; t++) kill.push(t * cw + x); s = -1; } } } }
     for (const k of kill) { mask[k] = 0; killed[k] = 1; } }
   // 붙어 있는 빨간 점 덩어리 (글자 조각)
   const seen = new Uint8Array(cw * ch), stack = new Int32Array(cw * ch), comps = [];
@@ -4681,7 +4686,9 @@ async function analyzePdf(file, say = () => { }, words = [], labels = null) { //
       ps.forEach(q => { q.text = fixMdLabel(q.text, lex); }); // 조각 글자도 오타 고치기
       const ko = joinLabel(lines), compact = ko.replace(/\s+/g, '');
       const numOnly = /^[\d,.]{2,6}$/.test(compact) || (/^[\d,.OoCcIl]{2,5}$/.test(compact) && (compact.match(/\d/g) || []).length >= 2); // 빨간 치수 숫자 (사용자: 대구신매점 800·1,000)
-      if (!compact || numOnly || (conf < 35 && compact.length <= 2 && b.n < 4) || Math.max(w, hh) < b.fs * 1.5) { skipped.push({ ko, conf: Math.round(conf), x, y, w, h: hh }); continue; } // 화살표·점 같은 빨간 표시는 뺌
+      // 선 부스러기 (사용자 도면: 굵은 빨간 선을 지운 뒤 남은 모서리·눈금 조각을 'a'·'ㅡㅡ【ㅡ'처럼 읽음): 한글 글자 1개 이하 + 영어 낱말(3글자 이상) 없음 + 기호·자모가 많거나 아주 짧음
+      const hang = (compact.match(/[가-힣]/g) || []).length, junk = hang <= 1 && !/[A-Za-z]{3,}/.test(compact) && ((compact.match(/[^가-힣A-Za-z0-9\/()&.]/g) || []).length >= 3 || (!hang && compact.length <= 3));
+      if (!compact || numOnly || junk || (conf < 35 && compact.length <= 2 && b.n < 4) || Math.max(w, hh) < b.fs * 1.5) { skipped.push({ ko, conf: Math.round(conf), x, y, w, h: hh }); continue; } // 화살표·점 같은 빨간 표시는 뺌
       const parts = ps.length > 1 ? ps : [{ text: ko, x, y, w, h: hh, lh: r2(b.fs), ...(segs.length === 1 && segs[0].gaps.length ? { gaps: segs[0].gaps } : {}) }];
       groups.push({ id: 'g' + groups.length, ko, lines, parts, ...(raw !== ko ? { ocrKo: raw } : {}), x, y, w, h: hh, fs: r2(b.fs), ocr: Math.round(conf) });
       if (i % 10 === 9) say(`매대명 글자 읽는 중… ${i + 1} / ${boxes.length}`);
