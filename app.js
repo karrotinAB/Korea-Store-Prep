@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261214e';
+const APP_VER = '20261215a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -4147,7 +4147,7 @@ function closeDw() {
 }
 function openDw(id) {
   closeDw();
-  dw.id = id; dw.team = ''; dw.teamMap = null; $('#dw-find').value = ''; dwf.pog = undefined; dw.seqMode = false; dw.seqDraft = null; $('#dw-seqbtn')?.classList.remove('primary'); dw.seqUnsub?.(); dw.seqKey = null; dw.seq = []; dw.cropping = false; dw.cropDraft = null; dw.zoom = 1;
+  dw.id = id; dw.team = ''; dw.teamMap = null; $('#dw-find').value = ''; dwf.pog = undefined; dw.seqMode = false; dw.seqDraft = null; dw.seqSel = null; $('#dw-seqbtn')?.classList.remove('primary'); dw.seqUnsub?.(); dw.seqKey = null; dw.seq = []; dw.cropping = false; dw.cropDraft = null; dw.zoom = 1;
   $('#dw-empty').classList.add('hidden'); $('#dw-body').classList.remove('hidden');
   $('#dw-stage').replaceChildren(h('div', { class: 'mut pad' }, '불러오는 중…'));
   renderDwList();
@@ -4958,7 +4958,7 @@ function renderDwStage() {
   const order = dw.seqMode ? dw.seqDraft : dw.seq;
   const seq = seqOn && dw.seqMode ? { order: order || [], only: teamSel?.mine, onToggle: dw.seqMode ? g => toggleSeq(g) : null } : null;
   if (teamSel) legend.append(h('span', { class: 'dw-team-bar' }, ` · 팀 '${teamSel.team}' 매대 ${teamSel.mine.size}개만 진하게 (다른 팀은 흐리게)`));
-  if (seq && dw.seqMode) legend.append(h('span', { class: 'dw-seq-bar' }, ` · 🔢 ${dw.team ? dw.team + ' 팀 ' : ''}번호 매기는 중: 매대를 누르는 순서대로 1, 2, 3… 번호가 있는 매대를 누르면 번호를 바꾸거나 뺄 수 있어요. `,
+  if (seq && dw.seqMode) legend.append(h('span', { class: 'dw-seq-bar' }, ` · 🔢 ${dw.team ? dw.team + ' 팀 ' : ''}번호 매기는 중: 매대를 누르는 순서대로 1, 2, 3… 번호가 있는 매대를 누르면 고르고 방향키(← ↑ 앞 · → ↓ 뒤, Shift = 10칸)로 번호를 옮겨요. 한 번 더 누르거나 Enter = 번호 넣기, Delete = 빼기. `,
     (() => { const sd = h('select', { id: 'dw-seqdir', class: 'nb-sel', title: '번호를 매길 방향 (사용자: 아래에서 위로도)' }, h('option', { value: 'down' }, '위 → 아래'), h('option', { value: 'up' }, '아래 → 위'), h('option', { value: 'wall' }, '벽(ENT부터 ↺) → A-1 모듈'), h('option', { value: 'wallcw' }, '벽(ENT부터 ↻) → A-1 모듈'));
       try { sd.value = localStorage.getItem('seqDir') || 'down'; } catch { } sd.onchange = () => { try { localStorage.setItem('seqDir', sd.value); } catch { } }; return sd; })(), ' ',
     h('button', { class: 'btn small', title: 'A-1 모듈부터 모듈 번호 순서로(모듈 안은 위에서 아래, 왼쪽에서 오른쪽), 그다음 벽매대 등 나머지를 위에서 아래로 번호를 한 번에 매겨요', onclick: () => autoSeqByPos(v) }, '📐 도면 순서로 자동'), ' ',
@@ -5196,24 +5196,45 @@ function paintSeq() {
   $$('#dw-stage .dw-seq').forEach(el => {
     const n = o.indexOf(el.dataset.gid) + 1;
     el.classList.toggle('on', !!n);
+    el.classList.toggle('sel', !!n && el.dataset.gid === dw.seqSel);
     let b = el.querySelector('.dw-seq-n');
     if (n) { if (!b) el.append(b = h('b', { class: 'dw-seq-n' })); b.textContent = n; }
     else if (b) el.removeChild(b);
   });
-  const c = $('#dw-seq-n'); if (c) c.textContent = `지금 ${o.length}개${seqDirty() ? ' · 저장 안 됨' : ' · 저장됨'}`;
+  const si = dw.seqSel ? o.indexOf(dw.seqSel) : -1, sg = si >= 0 ? (curVersion()?.groups || []).find(g => g.id === dw.seqSel) : null;
+  const c = $('#dw-seq-n'); if (c) c.textContent = `지금 ${o.length}개${seqDirty() ? ' · 저장 안 됨' : ' · 저장됨'}${sg ? ` · 고른 매대 '${sg.ko}' ${si + 1}번 (방향키로 옮기기)` : ''}`;
   const sv = $('#dw-seq-save'); if (sv) sv.disabled = !seqDirty();
 }
 // 번호 없는 매대 = 맨 뒤 번호로. 번호 있는 매대 = 새 번호로 옮기기 (0이나 빈칸 = 빼기) · 사용자: 자동으로 매긴 뒤 안 맞는 것만 고치기
+// 방향키 (사용자: 매대마다 눌러서 번호 바꾸기 대신): 번호 있는 매대를 한 번 누르면 고름 → ← ↑ = 앞 번호로, → ↓ = 뒤 번호로 (한 칸씩, 다른 매대는 밀림)
+// 고른 매대를 한 번 더 누르거나 Enter = 번호 직접 넣기, Delete = 번호 빼기, Esc = 고르기 끝
 function toggleSeq(g) {
   const o = dw.seqDraft ||= [], i = o.indexOf(g.id);
-  if (i < 0) { o.push(g.id); paintSeq(); return; }
+  if (i < 0) { o.push(g.id); dw.seqSel = g.id; paintSeq(); return; }
+  if (dw.seqSel !== g.id) { dw.seqSel = g.id; paintSeq(); return; }
+  seqAsk(g);
+}
+function seqAsk(g) {
+  const o = dw.seqDraft ||= [], i = o.indexOf(g.id); if (i < 0) return;
   const a = prompt(`'${g.ko}' · 지금 ${i + 1}번\n바꿀 번호를 넣으세요 (1 ~ ${o.length}). 번호를 빼려면 0 또는 비우고 확인`, String(i + 1));
   if (a === null) return;
   const n = parseInt(a, 10);
   o.splice(i, 1);
-  if (n > 0) o.splice(Math.min(n, o.length + 1) - 1, 0, g.id);
+  if (n > 0) o.splice(Math.min(n, o.length + 1) - 1, 0, g.id); else dw.seqSel = null;
   paintSeq();
 }
+document.addEventListener('keydown', e => {
+  if (!dw.seqMode || !dw.seqSel || typingEl() || document.activeElement?.tagName === 'SELECT' || $('#modal-root')?.children.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !$('#dw-stage')?.offsetParent) return;
+  const o = dw.seqDraft || [], i = o.indexOf(dw.seqSel); if (i < 0) { dw.seqSel = null; return; }
+  const k = e.key, d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[k];
+  if (d) {
+    e.preventDefault();
+    const j = Math.max(0, Math.min(o.length - 1, i + d * (e.shiftKey ? 10 : 1)));
+    if (j !== i) { o.splice(i, 1); o.splice(j, 0, dw.seqSel); paintSeq(); }
+  } else if (k === 'Enter') { e.preventDefault(); const g = (curVersion()?.groups || []).find(x => x.id === dw.seqSel); if (g) seqAsk(g); }
+  else if (k === 'Delete') { e.preventDefault(); o.splice(i, 1); dw.seqSel = null; paintSeq(); }
+  else if (k === 'Escape') { dw.seqSel = null; paintSeq(); }
+});
 // 도면 순서로 자동 번호 (사용자): 도면의 매대(파란 칸)를 위에서 아래로 줄을 나눠, 같은 줄은 왼쪽에서 오른쪽으로 1, 2, 3…
 // 줄 = 칸 가운데 높이가 비슷한 것끼리 (칸 높이의 절반 안). 안 맞는 매대는 눌러서 번호를 바꾸고 저장
 const NOT_MD_RE = /^([\d,.]+|H\d{3,4})+$|^[\d?]{2,4}[*+xX×][\d?]{2,4}$|^[A-Za-z]$/; // 숫자만·H1700·'907*500' 같은 크기 메모·글자 하나('A')는 매대 아님
@@ -5273,7 +5294,7 @@ async function saveSeq(v) {
 // 저장 안 한 번호가 있으면 물어봄 (번호 매기기를 끌 때)
 async function leaveSeq() {
   if (seqDirty() && confirm('저장 안 한 번호가 있어요. 저장할까요?\n(취소를 누르면 저장하지 않고 버려요)')) { const v = curVersion(); if (v) await saveSeq(v); }
-  dw.seqMode = false; dw.seqDraft = null; $('#dw-seqbtn')?.classList.remove('primary');
+  dw.seqMode = false; dw.seqDraft = null; dw.seqSel = null; $('#dw-seqbtn')?.classList.remove('primary');
 }
 $('#dw-seqbtn').onclick = async () => { if (dw.seqMode) await leaveSeq(); else { dw.seqMode = true; dw.seqDraft = null; $('#dw-seqbtn').classList.add('primary'); } renderDwStage(); };
 window.addEventListener('beforeunload', e => { if (seqDirty()) { e.preventDefault(); e.returnValue = ''; } });
