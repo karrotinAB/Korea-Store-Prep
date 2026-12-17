@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261217g';
+const APP_VER = '20261217h';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -6222,7 +6222,7 @@ function openCopyNotes(pog) {
     rows.forEach(r => { r.cb.addEventListener('change', paintAll); r.ss.addEventListener('change', paintAll); });
     body.replaceChildren(h('label', { class: 'pdl-row pdl-all' }, allCb, h('b', {}, '전체 선택'), allN), ...rows.map(r => r.el));
     paintAll();
-    info.textContent = `이 POG 페이지 ${tgt.length}장 중 ${pick.size}장에 원본 페이지를 짝지었어요 (같은 제품이 겹치는 정도 + 매대명, 짝 없는 나뉜 매대(1/2·2/2)는 옆 페이지 짝을 같이 · '같은 매대'·같은 원본 두 번째 페이지는 메모 없이 고리·집기만). 틀린 짝은 오른쪽에서 바꾸거나 체크를 빼세요.`;
+    info.textContent = `이 POG 페이지 ${tgt.length}장 중 ${pick.size}장에 원본 페이지를 짝지었어요 (같은 제품이 겹치는 정도 + 매대명, 짝 없는 나뉜 매대(1/2·2/2)는 옆 페이지 짝을 같이 · '같은 매대' 페이지는 메모 없이 고리·집기만). 틀린 짝은 오른쪽에서 바꾸거나 체크를 빼세요.`;
     go.disabled = false;
   };
   go.onclick = async () => {
@@ -6232,10 +6232,10 @@ function openCopyNotes(pog) {
     try {
       const ug = undoGroup(), shareSrc = new Map(); let n = 0, nh = 0, ne = 0;
       // 원본 한 장을 여러 페이지에 고르면 메모는 점수가 가장 높은 페이지에만, 나머지는 고리·집기만 (사용자: 같은 메모가 두 번 생기지 않게)
-      const noteTo = new Map(); todo.forEach(x => { const s = pick.get(x.t.id)?.sf?.id === x.sf.id ? (pick.get(x.t.id).again ? -1 : pick.get(x.t.id).s) : -0.5, o = noteTo.get(x.sf.id); if (!o || s > o.s) noteTo.set(x.sf.id, { id: x.t.id, s }); });
+      const sibOnly = x => { const pk = pick.get(x.t.id); return !!(pk && pk.sib && pk.sf?.id === x.sf.id); };
       for (const { t, sf } of todo) {
         const fx = state.fixtures.get(t.id); if (!fx) continue;
-        const sn = noteTo.get(sf.id)?.id === t.id ? (sf.notes || []) : [], add = sn.map(nn => ({ ...structuredClone(nn), id: uid(), ...(nn.t === 'img' ? { shared: true } : {}) }));
+        const sn = !sibOnly({ t, sf }) ? (sf.notes || []) : [], add = sn.map(nn => ({ ...structuredClone(nn), id: uid(), ...(nn.t === 'img' ? { shared: true } : {}) }));
         const blk = state.pageEls.get(fx.id);
         if (add.length) {
           const notes = [...(fx.notes || []), ...add];
