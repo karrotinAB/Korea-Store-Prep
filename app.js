@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261217b';
+const APP_VER = '20261217c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1235,15 +1235,16 @@ const SP_DEFAULT = ['선반', '파이프'];
 const autoSp = (sh, pi) => [...(sh ? [{ id: 'p0', name: '선반', qty: sh }] : []), ...(pi ? [{ id: 'p1', name: '파이프', qty: pi }] : [])];
 // 선반/파이프 칸: 직접 고치지 않은(가져온 그대로인) 페이지는 그림의 선반·파이프로 다시 셈 → 다시 가져오기 없이 새로고침만으로 (사용자)
 // 맨 아래 선반은 빼고, 파이프는 POG 사이트 옵션(Y)으로. 선반 이름이 있는 데이터만 (없으면 저장된 그대로)
+// 그림 위쪽부터 같은 순서로 (사용자: 그림은 파이프 → 선반인데 칸은 늘 선반이 위였음) — 가져올 때·불러올 때 같이 씀
+const spOrder = (rows, ps) => { ps = ps || []; const top = fn => Math.min(...ps.filter(fn).map(p => Number(p.y) || 0));
+  return rows.length === 2 && ps.some(isPipe) && ps.some(isShelf) && top(isPipe) < top(isShelf) ? [rows[1], rows[0]] : rows; };
+const spIsAuto = (raw, fx) => { const a = JSON.stringify(autoSp(fx.shelfCount, fx.pipeCount)); return JSON.stringify(raw) === a || JSON.stringify([...raw].reverse()) === a; }; // 순서만 바뀐 것도 가져온 그대로
 function spRows(fx) {
   const raw = spRowsRaw(fx);
-  if (fx.kind === 'free' || fx.spManual || JSON.stringify(raw) !== JSON.stringify(autoSp(fx.shelfCount, fx.pipeCount))) return raw; // 직접 고친(지운) 칸은 그대로 (사용자: 마지막 줄을 지우면 다시 채워졌음)
+  if (fx.kind === 'free' || fx.spManual || !spIsAuto(raw, fx)) return raw; // 직접 고친(지운) 칸은 그대로 (사용자: 마지막 줄을 지우면 다시 채워졌음)
   const ps = fx.props || [], sh = ps.filter(isShelf).length; if (!sh) return raw;
   const rows = autoSp(Math.max(0, sh - 1), ps.some(isPipe) ? ps.filter(isPipe).length : (fx.pipeCount || 0));
-  // 그림 위쪽부터 같은 순서로 (사용자: 그림은 파이프 → 선반인데 칸은 늘 선반이 위였음)
-  const top = fn => Math.min(...ps.filter(fn).map(p => Number(p.y) || 0));
-  if (rows.length === 2 && ps.some(isPipe) && top(isPipe) < top(isShelf)) rows.reverse();
-  return rows;
+  return spOrder(rows, ps);
 }
 function spRowsRaw(fx) {
   if (Array.isArray(fx.sp)) return structuredClone(fx.sp);
@@ -3377,7 +3378,7 @@ function pagesFromGrab(f, i) {
       shelfCount: sh, pipeCount: pi,
       itemCount: bays.length > 1 ? bay.items.length : (f.itemCount ?? bay.items.length),
       items: bay.items, props: bay.props, panels: bay.panels || [], board: f.board || null, src: f.src || f.note ? { ...(f.src || {}), note: f.note || '' } : null, // src = POG 계산기용 원본 정보 (매대 크기 mm·메모 등) + POG 사이트 매대 목록 '비고'(note, 예: 슬림)
-      shelfPipe: autoShelfPipe(sh, pi), sp: autoSp(sh, pi),
+      shelfPipe: autoShelfPipe(sh, pi), sp: spOrder(autoSp(sh, pi), bay.props), // 저장도 그림 순서로 (사용자)
     };
   });
   return { pages, outN: outside.length };
@@ -3802,7 +3803,7 @@ async function replaceWithGrab(pog, o, pg, { ug = null, quiet = false } = {}) {
   };
   const kp = keepPasted(o, pg); // 붙여넣은 매대(포맥스 그림 등)는 남김
   if (kp) Object.assign(patch, { items: [...pg.items, ...kp.items], props: [...pg.props, ...kp.props], blocks: kp.blocks, itemZ: kp.itemZ, frame: kp.frame });
-  if (!o.spManual && (JSON.stringify(spRowsRaw(o)) === JSON.stringify(autoSp(o.shelfCount, o.pipeCount)) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
+  if (!o.spManual && (spIsAuto(spRowsRaw(o), o) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
   track(pog.id, o.id, Object.keys(patch), ug || undoGroup());
   await updateDoc(doc(db, 'pogs', pog.id, 'fixtures', o.id), { ...patch, regrabbedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: me() });
   const t = catName(pg.teamName); if (t && !(pog.teams || []).includes(t)) updateDoc(doc(db, 'pogs', pog.id), { teams: arrayUnion(t) }).catch(() => { });
@@ -3972,7 +3973,7 @@ async function applyRegrab(pog, plan) {
     { const kp = keepPasted(o, pg); // 붙여넣은 매대(포맥스 그림 등)는 남김
       if (kp) Object.assign(patch, { items: [...pg.items, ...kp.items], props: [...pg.props, ...kp.props], blocks: kp.blocks, itemZ: kp.itemZ, frame: kp.frame }); }
     // 선반/파이프: 손대지 않았을 때만 새 수로
-    if (!o.spManual && (JSON.stringify(spRowsRaw(o)) === JSON.stringify(autoSp(o.shelfCount, o.pipeCount)) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
+    if (!o.spManual && (spIsAuto(spRowsRaw(o), o) || !spRowsRaw(o).length)) { patch.shelfPipe = pg.shelfPipe; patch.sp = pg.sp; } // 직접 고친(지운) 선반/파이프는 그대로
     await put(() => b.update(doc(db, 'pogs', pog.id, 'fixtures', o.id), patch));
   }
   // 칸이 늘어난 매대: 그 매대 마지막 페이지 바로 뒤에 끼워 넣기
