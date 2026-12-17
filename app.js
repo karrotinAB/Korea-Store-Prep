@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261217f';
+const APP_VER = '20261217g';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -6192,7 +6192,7 @@ function openCopyNotes(pog) {
   if (!others.length) { alert('가져올 다른 POG가 없어요.'); return; }
   const sel = h('select', { class: 'se-input' }, h('option', { value: '' }, '원본 POG 고르기'), ...others.map(p => h('option', { value: p.id }, `${pogTitle(p)}${p.status === 'final' ? ' (최종)' : ''}`)));
   const body = h('div', { class: 'pdl-list' }), info = h('p', { class: 'mut' }), go = h('button', { class: 'btn primary', disabled: true }, '가져오기');
-  let rows = [], src = [];
+  let rows = [], src = [], pick = new Map();
   const codes = f => new Set((f.items || []).map(it => code8(String(it.code || '').trim())).filter(Boolean));
   const names = f => nameWords([f.headerName, f.mdName].filter(Boolean).join(' '));
   sel.onchange = async () => {
@@ -6204,13 +6204,16 @@ function openCopyNotes(pog) {
     const tgt = [...state.edComposed.values()].filter(f => f.kind !== 'free');
     // 점수: 제품코드 겹침 + 매대명
     const score = (a, b) => { const A = codes(a), B = codes(b); let n = 0; A.forEach(c => { if (B.has(c)) n++; }); const ov = A.size && B.size ? n / Math.min(A.size, B.size) : 0; return ov * 0.7 + wordSim(names(a), names(b)) * 0.3; };
-    const all = tgt.flatMap(t => src.map(sf => ({ t, sf, s: score(t, sf) }))).sort((a, b) => b.s - a.s), usedT = new Set(), usedS = new Set(), pick = new Map();
+    const all = tgt.flatMap(t => src.map(sf => ({ t, sf, s: score(t, sf) }))).sort((a, b) => b.s - a.s), usedT = new Set(), usedS = new Set(); pick = new Map();
     for (const c of all) { if (c.s < 0.3 || usedT.has(c.t.id) || usedS.has(c.sf.id)) continue; usedT.add(c.t.id); usedS.add(c.sf.id); pick.set(c.t.id, c); }
+    // 짝 없는 페이지 (사용자: 01.슬라임 (1/2)만 비었음): ① 이미 다른 페이지와 짝인 원본이라도 30% 넘으면 ② 같은 매대가 나뉜 페이지(1/2·2/2, 같은 mdidx)의 짝을 같이. 이렇게 같이 쓰는 원본은 고리·집기만 (메모는 처음 페이지에만)
+    for (const c of all) { if (c.s < 0.3 || usedT.has(c.t.id)) continue; usedT.add(c.t.id); pick.set(c.t.id, { ...c, again: true }); }
+    for (const t of tgt) { if (pick.has(t.id) || !t.mdidx) continue; const sib = tgt.find(o => o.id !== t.id && o.mdidx === t.mdidx && pick.has(o.id)); if (sib) pick.set(t.id, { t, sf: pick.get(sib.id).sf, s: 0, again: true, sib: true }); }
     rows = tgt.map(t => {
       const best = pick.get(t.id), cb = h('input', { type: 'checkbox', checked: !!best });
       const ss = h('select', { class: 'nb-sel' }, h('option', { value: '' }, '— 가져오지 않음 —'), ...src.map(sf => h('option', { value: sf.id }, `${displayName(sf)} · ${cpSum(sf)}`)));
       ss.value = best ? best.sf.id : ''; ss.onchange = () => { cb.checked = !!ss.value; };
-      return { t, cb, ss, el: h('label', { class: 'pdl-row pdl-guess' + (best ? '' : ' none') }, cb, h('span', { class: 'pdl-name' }, displayName(t)), h('span', { class: 'pdl-ref' }, '← '), ss, h('span', { class: 'pdl-score' }, best ? `${Math.round(Math.min(1, best.s) * 100)}%` : '')) };
+      return { t, cb, ss, el: h('label', { class: 'pdl-row pdl-guess' + (best ? '' : ' none') }, cb, h('span', { class: 'pdl-name' }, displayName(t)), h('span', { class: 'pdl-ref' }, '← '), ss, h('span', { class: 'pdl-score', title: best?.again ? '다른 페이지와 같은 원본이라 메모는 안 가져오고 고리·집기만' : '' }, best ? (best.sib ? '같은 매대' : `${Math.round(Math.min(1, best.s) * 100)}%`) : '')) };
     });
     // 전체 선택 (사용자): 원본 페이지가 골라진 줄을 모두 체크 / 모두 빼기
     const allCb = h('input', { type: 'checkbox' }), allN = h('span', { class: 'mut' });
@@ -6219,7 +6222,7 @@ function openCopyNotes(pog) {
     rows.forEach(r => { r.cb.addEventListener('change', paintAll); r.ss.addEventListener('change', paintAll); });
     body.replaceChildren(h('label', { class: 'pdl-row pdl-all' }, allCb, h('b', {}, '전체 선택'), allN), ...rows.map(r => r.el));
     paintAll();
-    info.textContent = `이 POG 페이지 ${tgt.length}장 중 ${pick.size}장에 원본 메모 페이지를 짝지었어요 (같은 제품이 겹치는 정도 + 매대명). 틀린 짝은 오른쪽에서 바꾸거나 체크를 빼세요.`;
+    info.textContent = `이 POG 페이지 ${tgt.length}장 중 ${pick.size}장에 원본 페이지를 짝지었어요 (같은 제품이 겹치는 정도 + 매대명, 짝 없는 나뉜 매대(1/2·2/2)는 옆 페이지 짝을 같이 · '같은 매대'·같은 원본 두 번째 페이지는 메모 없이 고리·집기만). 틀린 짝은 오른쪽에서 바꾸거나 체크를 빼세요.`;
     go.disabled = false;
   };
   go.onclick = async () => {
@@ -6228,9 +6231,11 @@ function openCopyNotes(pog) {
     go.disabled = true;
     try {
       const ug = undoGroup(), shareSrc = new Map(); let n = 0, nh = 0, ne = 0;
+      // 원본 한 장을 여러 페이지에 고르면 메모는 점수가 가장 높은 페이지에만, 나머지는 고리·집기만 (사용자: 같은 메모가 두 번 생기지 않게)
+      const noteTo = new Map(); todo.forEach(x => { const s = pick.get(x.t.id)?.sf?.id === x.sf.id ? (pick.get(x.t.id).again ? -1 : pick.get(x.t.id).s) : -0.5, o = noteTo.get(x.sf.id); if (!o || s > o.s) noteTo.set(x.sf.id, { id: x.t.id, s }); });
       for (const { t, sf } of todo) {
         const fx = state.fixtures.get(t.id); if (!fx) continue;
-        const sn = sf.notes || [], add = sn.map(nn => ({ ...structuredClone(nn), id: uid(), ...(nn.t === 'img' ? { shared: true } : {}) }));
+        const sn = noteTo.get(sf.id)?.id === t.id ? (sf.notes || []) : [], add = sn.map(nn => ({ ...structuredClone(nn), id: uid(), ...(nn.t === 'img' ? { shared: true } : {}) }));
         const blk = state.pageEls.get(fx.id);
         if (add.length) {
           const notes = [...(fx.notes || []), ...add];
