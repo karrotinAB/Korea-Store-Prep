@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261217d';
+const APP_VER = '20261217e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1245,7 +1245,8 @@ const spOrder = (rows, ps) => { ps = ps || []; const top = fn => Math.min(...ps.
 const spIsAuto = (raw, fx) => { const a = JSON.stringify(autoSp(fx.shelfCount, fx.pipeCount)); return JSON.stringify(raw) === a || JSON.stringify([...raw].reverse()) === a; }; // 순서만 바뀐 것도 가져온 그대로
 function spRows(fx) {
   const raw = spRowsRaw(fx);
-  if (fx.kind === 'free' || fx.spManual || !spIsAuto(raw, fx)) return raw; // 직접 고친(지운) 칸은 그대로 (사용자: 마지막 줄을 지우면 다시 채워졌음)
+  if (fx.kind === 'free' || fx.spManual) return raw;
+  if (!spIsAuto(raw, fx)) return spOrder(raw, fx.props); // 저장된 갯수가 가져온 숫자와 달라도(직접 고친 표시가 없으면) 순서는 그림대로 (사용자: 새로 가져온 POG인데 선반이 위) // 직접 고친(지운) 칸은 그대로 (사용자: 마지막 줄을 지우면 다시 채워졌음)
   const ps = fx.props || [], sh = ps.filter(isShelf).length; if (!sh) return spOrder(raw, ps); // 선반 이름이 없는 데이터: 갯수는 저장된 그대로, 순서만 그림대로
   const rows = autoSp(Math.max(0, sh - 1), ps.some(isPipe) ? ps.filter(isPipe).length : (fx.pipeCount || 0));
   return spOrder(rows, ps);
