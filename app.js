@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261217a';
+const APP_VER = '20261217b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3334,12 +3334,8 @@ function autoType(fx) {
 // 이미 가져온 페이지도 회색 판 밖 제품은 안 보이게 (사용자: 다시 가져오기 없이). 붙여넣은 묶음 제품은 그대로
 // POG 사이트 메모(노란 글상자, id 'memo…')는 매대 판이 아님 (사용자: 메모가 매대처럼 회색 판으로 들어와 매대가 넓어졌음)
 const isMemoPanel = p => /^memo/i.test(p?.id || '') || /memo/i.test(p?.cls || '');
-// + 매대 몸통(md-body)이 아니고 제품·집기가 하나도 안 걸친 판이 POG 사이트 메모 자리(src.memos)와 겹치면 메모 판으로 봄 (예전에 가져온 POG)
-const memoPanelOf = fx => { const ms = fx?.src?.memos || [], objs = [...(fx?.items || []), ...(fx?.props || [])];
-  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  // 판의 70% 넘게가 메모 안일 때만 (사용자: 메모가 올라앉은 위쪽 큰 판까지 빠져서 매대 그림이 늘어나고 메모가 제품 위로 어긋났음)
-  const inMemo = (p, m) => { const w = Math.min(p.x + p.w, m.x + m.w) - Math.max(p.x, m.x), hh = Math.min(p.y + p.h, m.y + m.h) - Math.max(p.y, m.y); return w > 0 && hh > 0 && w * hh >= 0.7 * (p.w * p.h || 1); };
-  return p => isMemoPanel(p) || (!/^md-body/.test(p.id || '') && ms.some(m => m.w && m.h && inMemo(p, m)) && !objs.some(o => hit(p, o))); };
+// 메모 자리와 겹치는 판을 메모로 보던 것은 뺌 (사용자: 광명스타필드마켓점 애니굿즈2·실바니안 — 메모가 올라앉은 매대 위쪽 판까지 빠져 그림이 늘어나고 메모가 어긋남). 판 이름(id·클래스)에 memo가 있을 때만
+const memoPanelOf = () => isMemoPanel;
 const noMemoPanels = fx => { if (!fx?.panels?.length) return fx; const bad = memoPanelOf(fx); return fx.panels.some(bad) ? { ...fx, panels: fx.panels.filter(p => !bad(p)) } : fx; };
 function dropOutside(fx) {
   fx = noMemoPanels(fx);
