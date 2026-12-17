@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261217c';
+const APP_VER = '20261217d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -1236,13 +1236,17 @@ const autoSp = (sh, pi) => [...(sh ? [{ id: 'p0', name: '선반', qty: sh }] : [
 // 선반/파이프 칸: 직접 고치지 않은(가져온 그대로인) 페이지는 그림의 선반·파이프로 다시 셈 → 다시 가져오기 없이 새로고침만으로 (사용자)
 // 맨 아래 선반은 빼고, 파이프는 POG 사이트 옵션(Y)으로. 선반 이름이 있는 데이터만 (없으면 저장된 그대로)
 // 그림 위쪽부터 같은 순서로 (사용자: 그림은 파이프 → 선반인데 칸은 늘 선반이 위였음) — 가져올 때·불러올 때 같이 씀
+// POG 사이트 데이터에 '선반' 이름이 없으면 파이프가 아닌 집기 막대를 선반으로 보고 순서만 정함 (갯수는 그대로)
 const spOrder = (rows, ps) => { ps = ps || []; const top = fn => Math.min(...ps.filter(fn).map(p => Number(p.y) || 0));
-  return rows.length === 2 && ps.some(isPipe) && ps.some(isShelf) && top(isPipe) < top(isShelf) ? [rows[1], rows[0]] : rows; };
+  const shf = ps.some(isShelf) ? isShelf : p => !isPipe(p);
+  if (rows.length !== 2 || !ps.some(isPipe) || !ps.some(shf)) return rows;
+  const pipeFirst = top(isPipe) < top(shf), isP = r => /파이프/.test(r.name || '');
+  return pipeFirst === isP(rows[0]) ? rows : [rows[1], rows[0]]; };
 const spIsAuto = (raw, fx) => { const a = JSON.stringify(autoSp(fx.shelfCount, fx.pipeCount)); return JSON.stringify(raw) === a || JSON.stringify([...raw].reverse()) === a; }; // 순서만 바뀐 것도 가져온 그대로
 function spRows(fx) {
   const raw = spRowsRaw(fx);
   if (fx.kind === 'free' || fx.spManual || !spIsAuto(raw, fx)) return raw; // 직접 고친(지운) 칸은 그대로 (사용자: 마지막 줄을 지우면 다시 채워졌음)
-  const ps = fx.props || [], sh = ps.filter(isShelf).length; if (!sh) return raw;
+  const ps = fx.props || [], sh = ps.filter(isShelf).length; if (!sh) return spOrder(raw, ps); // 선반 이름이 없는 데이터: 갯수는 저장된 그대로, 순서만 그림대로
   const rows = autoSp(Math.max(0, sh - 1), ps.some(isPipe) ? ps.filter(isPipe).length : (fx.pipeCount || 0));
   return spOrder(rows, ps);
 }
