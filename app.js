@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218d';
+const APP_VER = '20261218e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -2848,6 +2848,8 @@ function renderSidePanel() {
           btn('모든 페이지 같게', () => { const list = [...state.fixtures.values()].filter(f => (f.kind !== 'free' || f.info) && !!f.infoH !== !!fx.infoH); if (!list.length) { toast('이미 모든 페이지가 같아요'); return; } if (!confirm(`다른 페이지 ${list.length}장도 ${fx.infoH ? '가로(위)' : '세로(오른쪽)'}로 바꿀까요?`)) return; const ug = undoGroup(); list.forEach(f => { saveFx(pog.id, f.id, 'infoH', !!fx.infoH, ug); f.infoH = !!fx.infoH; }); list.forEach(f => rebuildPage(f.id)); toast(`${list.length}장을 바꿨어요 (Ctrl+Z로 되돌릴 수 있어요)`); }, 'ghost'))));
     }
     if (ed && free && ((fx.items || []).length || (fx.props || []).length)) { nodes.push(splitSection(pog, fx, block)); nodes.push(cropSection(pog, fx, block)); } // 붙여넣은 매대: 옮기기·크기
+    if (state.level === 'admin') nodes.push(sec('페이지 데이터 (관리자)', h('p', { class: 'se-help' }, '이 페이지에 저장된 그대로(제품 위치·묶음·자른 네모 등)를 파일로 받아요. 제품리스트에서 왜 빠졌는지 확인할 때 개발 쪽에 보내 주세요. 아무것도 바꾸지 않아요.'),
+      h('div', { class: 'se-btns' }, btn('🔍 이 페이지 데이터 저장', () => savePageData(pog, fx), 'ghost')))); // 진단용 (사용자: 언제든 뺄 수 있음 — 이 줄 + savePageData)
     if (ed && !free) {
       const list = [...state.edComposed.values()], i = list.findIndex(f => f.id === id), next = list.slice(i + 1).find(f => f.kind !== 'free');
       const kids = (fx.merged || []).map(k => state.fixtures.get(k)).filter(Boolean);
@@ -3225,6 +3227,25 @@ function openTeamMgrs() {
       } }, '저장'))), { wide: true });
 }
 
+/* 진단용: 페이지 데이터 저장 (관리자 · 사용자: 제품리스트에서 코드가 빠진 이유 찾기). 지우려면 이 함수 + 오른쪽 패널 '페이지 데이터 (관리자)' 줄만 지우면 됨.
+   raw = Firestore에 저장된 그대로, shown = 화면에 보이는 제품(판 밖 숨김 뒤), listed = 지금 버전 제품리스트에 들어가는 제품 */
+async function savePageData(pog, fx) {
+  try {
+    const d = await getDoc(doc(db, 'pogs', pog.id, 'fixtures', fx.id));
+    const view = state.edComposed?.get(fx.id) || fx, parts = view._parts || [view];
+    const lab = o => `${code8(String(o.code || o.data?.item || '').trim())} ${o.name || ''}`;
+    const listed = parts.flatMap(f => productRows(cutVisible(f)).map(r => lab(r.it)));
+    const shown = parts.flatMap(f => (f.items || []).map(lab));
+    const out = { app: APP_VER, savedAt: new Date().toISOString(), pog: { id: pog.id, storeCode: pog.storeCode, storeName: pog.storeName, team: pog.team, status: pog.status },
+      page: { id: fx.id, name: displayName(fx), order: fx.order }, shown, listed, notListed: shown.filter(x => !listed.includes(x)),
+      merged: (view._parts || []).map(f => f.id), raw: d.exists() ? d.data() : null,
+      rawMerged: await Promise.all((view._parts || []).filter(f => f.id !== fx.id).map(async f => { const x = await getDoc(doc(db, 'pogs', pog.id, 'fixtures', f.id)); return { id: f.id, ...(x.exists() ? x.data() : {}) }; })) };
+    const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `페이지데이터_${(pog.storeName || '').replace(/\(.*?\)/g, '')}_${pog.team || ''}_${displayName(fx)}.json`.replace(/[\\/:*?"<>|]/g, '_') });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(`페이지 데이터를 저장했어요 · 화면 제품 ${shown.length}개 · 리스트 ${listed.length}개`);
+  } catch (e) { console.error(e); alert('페이지 데이터를 저장하지 못했어요: ' + (e.message || e)); }
+}
 /* ---------- 고유번호로 불러오기 (IT실 연결 · 사용자: 북마크 대신) ----------
    POG 사이트 매대 목록 '고유번호복사' → 붙여넣기 → pog.artbox.kr/md_scraping.aspx(POST: adminid·adminpw·key·iv_mdidx)를 매대마다 불러
    결과(북마크와 같은 JSON 양식)를 하나로 합쳐 아래 붙여넣기 칸(ta)에 넣음. 아이디·비밀번호·key는 코드·Firebase에 저장하지 않음 (그 PC 브라우저에만, 고를 때만).
