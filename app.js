@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218a';
+const APP_VER = '20261218b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3225,23 +3225,85 @@ function openTeamMgrs() {
       } }, '저장'))), { wide: true });
 }
 
+/* ---------- 고유번호로 불러오기 (IT실 연결 · 사용자: 북마크 대신) ----------
+   POG 사이트 매대 목록 '고유번호복사' → 붙여넣기 → pog.artbox.kr/md_scraping.aspx(POST: adminid·adminpw·key·iv_mdidx)를 매대마다 불러
+   결과(북마크와 같은 JSON 양식)를 하나로 합쳐 아래 붙여넣기 칸(ta)에 넣음. 아이디·비밀번호·key는 코드·Firebase에 저장하지 않음 (그 PC 브라우저에만, 고를 때만).
+   우리 사이트(github.io)에서 부르려면 POG 사이트가 CORS를 허용해야 함 → 막히면 안내 */
+const POG_API = 'https://pog.artbox.kr/md_scraping.aspx';
+function apiBox(ta) {
+  const LS = 'pogApi';
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(LS) || '{}'); } catch {}
+  const nums = h('textarea', { class: 'import-ta api-nums', placeholder: "POG 사이트 매대 목록에서 매대를 체크하고 '고유번호복사'를 누른 뒤 여기에 붙여넣기 (예: #516652 #415752)" });
+  const inp = (ph, type, v) => h('input', { class: 'se-input', type, placeholder: ph, value: v || '', autocomplete: 'off' });
+  const id = inp('POG 사이트 아이디', 'text', saved.id), pw = inp('비밀번호', 'password', saved.pw), key = inp('key (IT실에서 받은 값)', 'password', saved.key);
+  const keep = h('input', { type: 'checkbox' }); keep.checked = !!saved.id;
+  const msg = h('div', { class: 'mut api-msg' });
+  const go = h('button', { class: 'btn' }, '불러오기');
+  go.onclick = async () => {
+    const list = [...new Set((nums.value.match(/\d{4,}/g) || []))];
+    if (!list.length) { toast('고유번호를 붙여넣어 주세요'); return; }
+    if (!id.value.trim() || !pw.value || !key.value) { toast('아이디·비밀번호·key를 넣어 주세요'); return; }
+    try { keep.checked ? localStorage.setItem(LS, JSON.stringify({ id: id.value.trim(), pw: pw.value, key: key.value })) : localStorage.removeItem(LS); } catch {}
+    go.disabled = true;
+    const res = new Array(list.length), bad = []; let done = 0, i = 0, blocked = false;
+    const one = async mdidx => {
+      const body = new URLSearchParams({ adminid: id.value.trim(), adminpw: pw.value, key: key.value, iv_mdidx: mdidx });
+      let r;
+      try { r = await fetch(POG_API, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), credentials: 'omit' }); }
+      catch { blocked = true; throw new Error('연결 막힘'); }
+      const text = await r.text();
+      if (!r.ok) throw new Error(`HTTP ${r.status} ${text.slice(0, 60)}`);
+      let d; try { d = JSON.parse(text); } catch { throw new Error(text.replace(/\s+/g, ' ').slice(0, 80) || '빈 응답'); }
+      if (!d || d.source !== 'pog.artbox.kr' || !Array.isArray(d.fixtures)) throw new Error(String(d?.message || d?.error || 'POG 데이터가 아님').slice(0, 80));
+      return d;
+    };
+    const worker = async () => {
+      while (i < list.length && !blocked) {
+        const k = i++;
+        try { res[k] = await one(list[k]); } catch (e) { bad.push(`#${list[k]}: ${e.message}`); }
+        msg.textContent = `불러오는 중… ${++done} / ${list.length}`;
+      }
+    };
+    msg.textContent = `불러오는 중… 0 / ${list.length}`;
+    await Promise.all([worker(), worker(), worker()]);
+    go.disabled = false;
+    if (blocked) {
+      msg.textContent = '';
+      alert('POG 사이트에 연결하지 못했어요.\n\n이 사이트(https://karrotinab.github.io)에서 POG 사이트로 요청하는 것을 POG 사이트가 막고 있을 수 있어요(CORS).\nIT실에 \'karrotinab.github.io에서 md_scraping.aspx를 부를 수 있게 CORS 허용\'을 요청해 주세요.\n인터넷 연결이 끊겼을 때도 이렇게 나와요.');
+      return;
+    }
+    const ok = res.filter(Boolean);
+    if (!ok.length) { msg.textContent = '불러온 매대가 없어요'; alert('불러온 매대가 없어요.\n\n' + bad.slice(0, 10).join('\n')); return; }
+    const first = ok[0], codes = [...new Set(ok.map(d => d.storeCode || ''))];
+    const merged = { source: 'pog.artbox.kr', ver: first.ver || 1, storeCode: first.storeCode || '', storeName: first.storeName || '', saup: first.saup || '00',
+      grabbedAt: new Date().toISOString(), fixtures: ok.flatMap(d => d.fixtures) };
+    ta.value = JSON.stringify(merged);
+    const items = merged.fixtures.reduce((a, f) => a + (f.items || []).length, 0);
+    msg.textContent = `✓ 매대 ${merged.fixtures.length}개 · 제품 ${items}개를 아래 칸에 넣었어요` + (bad.length ? ` · 못 불러온 것 ${bad.length}개` : '');
+    if (codes.length > 1) alert(`서로 다른 매장 매대가 섞여 있어요 (${codes.join(', ')}). 첫 매장(${first.storeName || first.storeCode})으로 가져와요. 한 매장씩 불러오는 게 좋아요.`);
+    if (bad.length) alert('못 불러온 매대가 있어요:\n\n' + bad.slice(0, 15).join('\n') + (bad.length > 15 ? `\n… 외 ${bad.length - 15}개` : ''));
+  };
+  return h('details', { class: 'api-box', open: true },
+    h('summary', {}, '🔢 고유번호로 불러오기'),
+    nums,
+    h('div', { class: 'api-row' }, id, pw, key),
+    h('label', { class: 'api-keep' }, keep, ' 이 PC에 아이디·비밀번호·key 기억하기'),
+    h('div', { class: 'api-row' }, go, msg),
+    h('p', { class: 'mut' }, '불러오면 아래 칸에 자동으로 들어가요. 결과(JSON)를 직접 붙여넣어도 돼요.'));
+}
 /* ---------- 새 POG 가져오기 ---------- */
 $('#btn-import').onclick = openImport;
 function openImport() {
-  const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
-  const bm = `javascript:(function(){var s=document.createElement('script');s.charset='utf-8';s.src='${base}pog-grab.js?v='+Date.now();document.body.appendChild(s);})();`;
-  const link = h('a', { class: 'bm-link', href: bm, onclick: e => { e.preventDefault(); toast('이 버튼을 북마크바로 끌어다 놓으세요'); } }, '🐥 POG 가져오기 (국내)'); // 북마크 이름 = 이 글자. Global Opening Prep 북마크(📥 POG 가져오기)와 헷갈리지 않게 (사용자)
   const ta = h('textarea', { class: 'import-ta', placeholder: '여기에 붙여넣기 (Ctrl+V)' });
   const go = h('button', { class: 'btn primary' }, '가져오기');
   const close = modal(h('div', {},
     h('h3', {}, '새 POG 가져오기'),
     h('ol', { class: 'steps' },
-      h('li', {}, '처음 한 번만: 아래 버튼을 브라우저 북마크바로 끌어다 놓으세요. ', link,
-        h('div', { class: 'mut' }, 'Global Opening Prep의 북마크(📥 POG 가져오기)와는 다른 북마크예요. 국내 POG는 꼭 🐥 (국내) 북마크로 가져와 주세요.')),
-      h('li', {}, 'POG 사이트에서 매장의 매대 목록 화면을 열고 북마크를 누르세요. 아무것도 체크 안 했으면 팀 고르기 창이 떠요 → 가져올 팀을 고르세요 (팀마다 POG가 따로 생겨요). 매대를 체크했으면 체크한 매대만 가져와요. (매대 보기 화면에서 누르면 그 매대 하나만)'),
-      h('li', {}, '다 모이면 뜨는 창에서 \'복사하기\'를 누르고, 아래 칸에 붙여넣으세요.')),
-    ta,
-    h('p', { class: 'mut' }, '매대 옆으로 완전히 벗어난 제품(매대 밖에 빼둔 제품)은 가져오지 않아요.'),
+      h('li', {}, "POG 사이트 매대 목록에서 가져올 매대를 체크하고 '고유번호복사'를 누르세요."),
+      h('li', {}, "아래 '🔢 고유번호로 불러오기' 칸에 붙여넣고 아이디·비밀번호·key를 넣은 뒤 '불러오기'를 누르세요."),
+      h('li', {}, "불러온 내용이 그 아래 칸에 들어가면 '가져오기'를 누르세요.")),
+    apiBox(ta), ta,
+    h('p', { class: 'mut' }, '팀이 여러 개면 팀마다 POG가 따로 생겨요. 매대 옆으로 완전히 벗어난 제품(매대 밖에 빼둔 제품)은 가져오지 않아요.'),
     h('div', { class: 'modal-act' }, go)));
   go.onclick = async () => {
     go.disabled = true; go.textContent = '가져오는 중…';
@@ -3750,9 +3812,10 @@ function grabPaste(mode, target) {
   const close = modal(h('div', {},
     h('h3', {}, mode === 'replace' ? `대체하기 · '${displayName(target)}'` : mode === 'multi' ? '여러 페이지 대체하기' : '매대 추가하기'),
     h('ol', { class: 'steps' },
-      h('li', {}, 'POG 사이트에서 매대 보기 화면(여러 개면 매대 목록에서 체크)을 열고 북마크(🐥 POG 가져오기 (국내))를 누르세요.'),
-      h('li', {}, "'복사하기'를 누르고 아래 칸에 붙여넣으세요.")),
-    ta, h('p', { class: 'mut' }, '매대 밖에 빼둔 제품은 가져오지 않아요.'),
+      h('li', {}, "POG 사이트 매대 목록에서 가져올 매대를 체크하고 '고유번호복사'를 누르세요."),
+      h('li', {}, "아래 '🔢 고유번호로 불러오기' 칸에 붙여넣고 아이디·비밀번호·key를 넣은 뒤 '불러오기'를 누르세요."),
+      h('li', {}, "불러온 내용이 그 아래 칸에 들어가면 '다음'를 누르세요.")),
+    apiBox(ta), ta, h('p', { class: 'mut' }, '매대 밖에 빼둔 제품은 가져오지 않아요.'),
     h('div', { class: 'modal-act' }, go)));
   go.onclick = () => {
     let data;
@@ -3931,10 +3994,10 @@ function openRegrabAuto(hintFx) {
     h('h3', {}, 'POG 사이트에서 다시 가져오기'),
     h('p', { class: 'mut' }, '이미 입력한 매대명·매대 타입·고리·이외집기·메모·사진·메모 상자는 그대로 두고, 제품과 집기만 최신으로 바꿔요.'),
     h('ol', { class: 'steps' },
-      h('li', {}, hintFx ? `POG 사이트에서 '${hintFx.mdName}' 매대 보기 화면을 열고 북마크(🐥 POG 가져오기 (국내))를 누르세요.`
-        : 'POG 사이트에서 고친 매대의 보기 화면을 열고 북마크(🐥 POG 가져오기 (국내))를 누르세요. 여러 개면 매대 목록에서 체크하고 누르세요.'),
-      h('li', {}, "'복사하기'를 누르고 아래 칸에 붙여넣으세요.")),
-    ta, h('p', { class: 'mut' }, '매대 밖에 빼둔 제품은 가져오지 않아요.'),
+      h('li', {}, "POG 사이트 매대 목록에서 가져올 매대를 체크하고 '고유번호복사'를 누르세요."),
+      h('li', {}, "아래 '🔢 고유번호로 불러오기' 칸에 붙여넣고 아이디·비밀번호·key를 넣은 뒤 '불러오기'를 누르세요."),
+      h('li', {}, "불러온 내용이 그 아래 칸에 들어가면 '미리보기'를 누르세요.")),
+    apiBox(ta), ta, h('p', { class: 'mut' }, '매대 밖에 빼둔 제품은 가져오지 않아요.'),
     h('div', { class: 'modal-act' }, go)));
   go.onclick = () => {
     let data;

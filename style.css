@@ -1322,3 +1322,12 @@ nav button { padding: 7px 10px; }
 @media (prefers-reduced-motion: reduce) { .home-scene .hs { animation: none !important; } }
 /* 도면 '이름으로 나누기' 글 칸 */
 .dw-multi { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; min-height: 64px; }
+
+/* 고유번호로 불러오기 (IT실 연결) */
+.api-box { border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; margin: 8px 0; background: #fafafa; }
+.api-box summary { cursor: pointer; font-weight: 700; }
+.api-box .api-nums { min-height: 56px; margin-top: 6px; }
+.api-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.api-row .se-input { flex: 1 1 140px; min-width: 0; }
+.api-keep { display: block; font-size: 12px; margin-top: 4px; }
+.api-msg { font-size: 12px; }
