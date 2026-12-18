@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261217h';
+const APP_VER = '20261218a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3046,6 +3046,29 @@ async function waitImgsProg(container, pr, label) {
   ]);
   return wait.filter(i => i.isConnected && !(i.complete && i.naturalWidth) && !i.dataset.failed).length;
 }
+// PDF 용량 줄이기 (사용자: 취합본 PDF가 너무 커서 열기 힘듦) — 크롬은 PDF에 사진을 화면 크기가 아니라 원래 파일 그대로 넣음
+// (제품 사진 평균 약 470KB·최대 1500px인데 페이지에서는 40px 남짓) → 인쇄하는 동안만 사진을 보이는 크기의 3배 픽셀로 줄인 그림으로 바꿈, 끝나면 되돌림
+const SHRINK_X = 3;
+async function shrinkImgs(root, pr) {
+  const imgs = $$('img', root).filter(i => i.complete && i.naturalWidth && !/^data:/.test(i.src) && i.offsetWidth && i.offsetHeight);
+  const cache = new Map(), back = []; let k = 0, saved = 0;
+  const conv = (src, w, h) => { const key = src + '|' + w + 'x' + h; if (!cache.has(key)) cache.set(key, new Promise(res => {
+    const im = new Image(); im.crossOrigin = 'anonymous'; im.referrerPolicy = 'no-referrer';
+    const t = setTimeout(() => res(null), 15000);
+    im.onload = () => { clearTimeout(t); try {
+      if (im.naturalWidth <= w * 1.2 && im.naturalHeight <= h * 1.2) return res(null); // 이미 작음
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h);
+      // 투명한 곳이 있으면 PNG(바탕이 비쳐 보이게), 없으면 JPEG
+      const px = g.getImageData(0, 0, w, h).data; let alpha = false; for (let a = 3; a < px.length; a += 16) if (px[a] < 250) { alpha = true; break; }
+      res(alpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88)); } catch { res(null); } };
+    im.onerror = () => { clearTimeout(t); res(null); };
+    im.src = src; })); return cache.get(key); };
+  const one = async i => { const w = Math.min(i.naturalWidth, Math.max(8, Math.round(i.offsetWidth * SHRINK_X))), h = Math.min(i.naturalHeight, Math.max(8, Math.round(i.offsetHeight * SHRINK_X)));
+    const d = await conv(i.currentSrc || i.src, w, h); pr.set('PDF 저장 · 사진 크기 줄이는 중 (파일 용량)', ++k, imgs.length);
+    if (!d) return; back.push([i, i.src]); i.src = d; try { await i.decode(); } catch {} saved++; };
+  const q = imgs.slice(); await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await one(q.shift()); }));
+  return { saved, restore: () => back.forEach(([i, src]) => { i.src = src; }) };
+}
 async function printPages(container, pog) {
   const old = document.title;
   document.title = fileName(pog || {}, 'POG'); // PDF 저장 이름
@@ -3055,6 +3078,7 @@ async function printPages(container, pog) {
   const pr = saveProg();
   const still = await waitImgsProg(container, pr, 'PDF 저장');
   if (still && !confirm(`사진 ${still}장을 아직 불러오는 중이에요.\n지금 인쇄하면 그 사진은 빈칸으로 나와요. 그래도 인쇄할까요?\n(취소하고 잠시 뒤 다시 'PDF 저장'을 누르면 이어서 불러와요)`)) { pr.done('PDF 저장을 취소했어요', false); done(); return; }
+  const shr = await shrinkImgs(container, pr);
   pr.set(`PDF 저장 · 인쇄 창을 여는 중 (${$$('.page', container).length}쪽) — 이제부터는 크롬 인쇄 창이 PDF를 만들어요`);
   const bad = $$('.cv-noimg', container).length;
   if (bad) toast(`사진 ${bad}장은 불러오지 못해서 제품명으로 나와요`);
@@ -3071,7 +3095,7 @@ async function printPages(container, pog) {
   document.body.append(root); document.body.classList.add('printing');
   let back = false;
   const putBack = () => { if (back) return; back = true; window.removeEventListener('afterprint', putBack);
-moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); perfOld.forEach(([e, old]) => { e.style.backgroundImage = old; }); root.remove(); document.body.classList.remove('printing'); };
+moved.forEach(([pg, par, nx]) => par.insertBefore(pg, nx && nx.parentNode === par ? nx : null)); shr.restore(); perfOld.forEach(([e, old]) => { e.style.backgroundImage = old; }); root.remove(); document.body.classList.remove('printing'); };
   window.addEventListener('afterprint', putBack);
   try { window.print(); } finally { setTimeout(putBack, 500); pr.done(`✅ PDF 인쇄 창이 닫혔어요 · ${moved.length}쪽 (저장했으면 내려받기 폴더에 있어요)`); }
 }
