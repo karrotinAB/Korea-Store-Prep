@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218f';
+const APP_VER = '20261218g';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3729,72 +3729,50 @@ async function exportProducts(pog, fixtures) {
   if (!pog) return;
   try {
     const X = await loadXLSX();
-    const METHOD = { '01': '걸이', '02': '진열', '99': '기타' };
     const grp = g => { // '펜(형태펜)_110_240_130' → 분류 '펜(형태펜)', 사이즈 '110×240×130'
       const p = String(g || '').split('_');
       return p.length >= 4 && p.slice(-3).every(s => /^\d+(\.\d+)?$/.test(s)) ? [p.slice(0, -3).join('_'), p.slice(-3).join('×')] : [g || '', ''];
     };
     const pages = composeFx([...fixtures].sort((a, b) => a.order - b.order));
-    const body = [], seenCode = new Map(); // 같은 제품코드가 여러 번 진열돼도 한 줄만 (사용자). 페이지 칸에 나온 페이지를 모두 '3, 7'로
+    // 열 (사용자 양식 20261218): 매대(페이지) · 제품코드 · 제품명 · 팀구분 · 대분류 · 중분류 · 매대명 · 판매가 · 매대고유번호 · 제품규격 · 위치(단 번호)
+    // 재고·팩킹·주문여부·소분류는 데이터가 없어서 뺌 (사용자). 같은 제품코드는 한 줄로, 매대·매대명·고유번호·위치는 '3, 7'처럼 모두
+    const noNum = v => String(v || '').replace(/^\d+\s+/, '').trim(); // '03 개인소품' → 개인소품
+    const rows = [], seenCode = new Map(), addU = (arr, v) => { if (v !== '' && v != null && !arr.includes(v)) arr.push(v); };
     pages.forEach((pg, i) => {
       const no = i + 2; // 1번은 표지 (PDF 페이지 번호와 같게)
       for (const f of pg._parts || [pg]) { // 붙인 페이지는 매대마다 따로 계산
         if (!(f.items || []).length) continue;
         const vis = cutVisible(f); // 매대 자르기: 제품 넓이 50% 이상 보이면 넣음 (cutVisible)
-        for (const r of productRows(vis)) { // 매대 자르기로 잘라 낸(안 보이는) 제품은 뺌 (사용자)
+        for (const r of productRows(vis)) {
           const it = r.it, [cat, size] = grp(it.group || it.data?.groupname), cd = code8(String(it.code || it.data?.item || '').trim());
-          if (cd && seenCode.has(cd)) { const row = seenCode.get(cd); if (!row._pages.includes(no)) row._pages.push(no); continue; }
-          body.push([body.length + 1, no, displayName(f), r.lv ? r.lv + '단' : '', r.order, // 맨 앞 = 순번 (칸·선반/걸이 열은 뺌 · 사용자)
-            code8(String(it.code || it.data?.item || '').trim()), it.name || '',
-            Number(it.price || it.data?.amtk) || '', METHOD[it.data?.displaymethod] || '', cat, size,
-            it.pteam || '']); if (cd) { body.at(-1)._pages = [no]; seenCode.set(cd, body.at(-1)); } // 맨 끝 = 팀 = POG 사이트 '제품추가' 창의 팀구분 (예: 홈&라이프 · 사용자). 아래에서 B열로 옮김
+          let row = cd && seenCode.get(cd);
+          if (!row) {
+            row = { cd, name: it.name || '', team: it.pteam || '', big: noNum(it.big), mid: noNum(it.mid), price: Number(it.price || it.data?.amtk) || '', size: size.replace(/×/g, '*'), cat,
+              pages: [], md: [], idx: [], lv: [] };
+            rows.push(row); if (cd) seenCode.set(cd, row);
+          }
+          addU(row.pages, no); addU(row.md, displayName(f)); addU(row.idx, String(f.mdidx || '')); addU(row.lv, r.lv || '');
         }
       }
     });
-    if (!body.length) { toast('이 POG에 제품이 없어요'); return; }
-    // 팀구분이 빈 제품 (사용자: POG 사이트 '제품추가' 창에서 안 나오는 제품) → 같은 분류 제품이 모두 한 팀일 때만 채움, 나머지는 빈칸 (가장 많은 팀으로 채우지 않음 · 사용자)
-    const cnt = () => new Map(), add = (m, k, t) => { if (!k || !t) return; const c = m.get(k) || new Map(); c.set(t, (c.get(t) || 0) + 1); m.set(k, c); };
-    const top = c => c ? [...c].sort((a, b) => b[1] - a[1])[0]?.[0] || '' : '';
-    const byCat = cnt(), byMain = cnt(), byPage = cnt(), all = cnt(), mainOf = c => String(c || '').split('(')[0].trim(); // 큰 분류 = 괄호 앞 ('피규어(스미스키)' → 피규어)
-    for (const r of body) { add(byCat, r[9], r[11]); add(byMain, mainOf(r[9]), r[11]); for (const pg of r._pages || [r[1]]) add(byPage, pg, r[11]); add(all, '_', r[11]); }
+    if (!rows.length) { toast('이 POG에 제품이 없어요'); return; }
+    // 팀구분이 빈 제품 (사용자: POG 사이트 '제품추가' 창에서 안 나오는 제품) → 같은 분류 제품이 모두 한 팀일 때만 채움, 나머지는 빈칸 (짐작으로 채우지 않음 · 사용자)
+    const byCat = new Map();
+    for (const r of rows) if (r.cat && r.team) { const c = byCat.get(r.cat) || new Set(); c.add(r.team); byCat.set(r.cat, c); }
     let guessN = 0;
-    // 짐작으로 채우지 않음 (사용자): 같은 분류 제품이 모두 한 팀일 때만 그 팀. 나머지는 빈칸
-    const only = c => c && c.size === 1 ? [...c.keys()][0] : '';
-    for (const r of body) if (!r[11]) { const t = only(byCat.get(r[9])); if (t) { r[11] = t; guessN++; } }
-    const dupN = body.filter(r => (r._pages || []).length > 1).length;
-    body.forEach(r => { if ((r._pages || []).length > 1) r[1] = r._pages.join(', '); }); // 여러 페이지에 있는 제품 = 페이지 '3, 7'
-    // 바코드 (바코드 등록에서 제품코드로 찾음, 한 제품에 여러 개면 쉼표로) → 제품코드 앞 열 (사용자)
-    const codes = [...new Set(body.map(r => r[5]).filter(Boolean))], bcOf = new Map(), siteBc = new Map(); // siteBc = POG 사이트에서 같이 가져온 바코드 (먼저 씀)
-    pages.forEach(pg => (pg._parts || [pg]).forEach(f => (f.items || []).forEach(it => { if (it.barcode) siteBc.set(code8(String(it.code || '').trim()), String(it.barcode)); })));
-    toast('바코드 찾는 중…');
-    try {
-      for (let i = 0; i < codes.length; i += 30) { // 한 번에 30개씩 (Firestore 'in' 한도)
-        const snap = await getDocs(query(collection(db, 'barcodes'), where('code', 'in', codes.slice(i, i + 30))));
-        snap.docs.forEach(d => { const c = String(d.data().code); bcOf.set(c, [...(bcOf.get(c) || []), d.id]); });
-      }
-    } catch { toast('바코드를 읽지 못해서 바코드 칸은 비워 둘게요'); }
-    body.forEach(r => r.splice(5, 0, siteBc.get(r[5]) || (bcOf.get(r[5]) || []).sort().join(', ')));
-    body.forEach(r => r.splice(1, 0, r.pop())); // B열 = 팀 (제품 팀구분)
-    const noMid = body.filter(r => !r[1]).length, pageN = new Set(body.flatMap(r => r._pages || [r[2]])).size;
-    // 열 순서 (사용자): 순번 · 팀구분 · 코드번호 · 제품명 · 판매가 · 분류 · 사이즈 · 바코드 · 페이지 — 단·순서·진열방식·매대명은 뺌
-    const ORDER = [0, 1, 7, 8, 9, 11, 12, 6, 2];
-    body.forEach((r, i) => { body[i] = ORDER.map(k => r[k]); });
-    const head = ['순번', '팀구분', '코드번호', '제품명', '판매가', '분류', '사이즈(W×H×D mm)', '바코드', '페이지'];
-    const info = [
-      ['매장', `${pog.storeName || ''} (${pog.storeCode || ''})`],
-      ['POG', pogTitle(pog)],
-      ['POG 가져온 날', fmtDate(pog.grabbedAt)],
-      ['합계', `페이지 ${pageN}개, 제품 ${body.length}개`],
-      [],
-    ];
-    const ws = X.utils.aoa_to_sheet([...info, head, ...body]);
-    ws['!cols'] = [6, 12, 11, 40, 9, 22, 16, 16, 7].map(wch => ({ wch }));
-    body.forEach((_, i) => ['C', 'H'].forEach(c => { const k = c + (info.length + 2 + i); if (ws[k]) ws[k].t = 's'; })); // 바코드·제품코드는 글자로 (앞의 0이 안 빠지게)
-    ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: info.length, c: 0 }, e: { r: info.length + body.length, c: head.length - 1 } }) };
+    for (const r of rows) if (!r.team) { const c = byCat.get(r.cat); if (c && c.size === 1) { r.team = [...c][0]; guessN++; } }
+    const dupN = rows.filter(r => r.pages.length > 1).length, noMid = rows.filter(r => !r.team).length;
+    const j = a => a.length > 1 ? a.join(', ') : (a[0] ?? '');
+    const head = ['매대', '제품코드', '제품명', '팀구분', '대분류', '중분류', '매대명', '판매가', '매대고유번호', '제품규격', '위치'];
+    const body = rows.map(r => [j(r.pages), r.cd, r.name, r.team, r.big, r.mid, j(r.md), r.price, j(r.idx), r.size, j(r.lv)]);
+    const ws = X.utils.aoa_to_sheet([head, ...body]);
+    ws['!cols'] = [6, 11, 40, 12, 12, 12, 24, 9, 13, 14, 6].map(wch => ({ wch }));
+    body.forEach((_, i) => ['B', 'I'].forEach(c => { const k = c + (i + 2); if (ws[k]) ws[k].t = 's'; })); // 제품코드·고유번호는 글자로 (앞의 0이 안 빠지게)
+    ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: body.length, c: head.length - 1 } }) };
     const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, ws, '제품리스트');
     X.writeFile(wb, fileName(pog, '제품리스트', 'xlsx'));
-    toast(`엑셀을 저장했어요 · 제품 ${body.length}개` + (dupN ? ` · 여러 페이지에 있는 제품 ${dupN}개는 한 줄로 합쳤어요` : '') + (guessN ? ` · 팀구분이 빈 제품 ${guessN}개는 같은 분류 제품이 모두 같은 팀이라 그 팀으로 채웠어요` : '') + (noMid ? ` · 팀을 알 수 없는 제품 ${noMid}개는 빈칸이에요` : ''));
+    toast(`엑셀을 저장했어요 · 제품 ${body.length}개` + (dupN ? ` · 여러 매대에 있는 제품 ${dupN}개는 한 줄로 합쳤어요` : '') + (guessN ? ` · 팀구분이 빈 제품 ${guessN}개는 같은 분류 제품이 모두 같은 팀이라 그 팀으로 채웠어요` : '') + (noMid ? ` · 팀을 알 수 없는 제품 ${noMid}개는 빈칸이에요` : ''));
   } catch (e) { toast(e.message); }
 }
 $('#ed-products').onclick = () => { if (state.currentPog?.status !== 'final') { alert('제품리스트 엑셀은 최종 POG 내보내기를 한 뒤에 받을 수 있어요.'); return; } exportProducts(state.currentPog, [...state.fixtures.values()]); };
