@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218g';
+const APP_VER = '20261218h';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3768,7 +3768,6 @@ async function exportProducts(pog, fixtures) {
     const ws = X.utils.aoa_to_sheet([head, ...body]);
     ws['!cols'] = [6, 11, 40, 12, 12, 12, 24, 9, 13, 14, 6].map(wch => ({ wch }));
     body.forEach((_, i) => ['B', 'I'].forEach(c => { const k = c + (i + 2); if (ws[k]) ws[k].t = 's'; })); // 제품코드·고유번호는 글자로 (앞의 0이 안 빠지게)
-    ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: body.length, c: head.length - 1 } }) };
     const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, ws, '제품리스트');
     X.writeFile(wb, fileName(pog, '제품리스트', 'xlsx'));
