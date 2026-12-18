@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218h';
+const APP_VER = '20261218i';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3747,7 +3747,7 @@ async function exportProducts(pog, fixtures) {
           const it = r.it, [cat, size] = grp(it.group || it.data?.groupname), cd = code8(String(it.code || it.data?.item || '').trim());
           let row = cd && seenCode.get(cd);
           if (!row) {
-            row = { cd, name: it.name || '', team: it.pteam || '', big: noNum(it.big), mid: noNum(it.mid), price: Number(it.price || it.data?.amtk) || '', size: size.replace(/×/g, '*'), cat,
+            row = { cd, name: it.name || '', team: it.pteam || '', big: noNum(it.big), mid: noNum(it.mid), small: noNum(it.small), pack: Number(it.packQty) || '', price: Number(it.price || it.data?.amtk) || '', size: size.replace(/×/g, '*'), cat,
               pages: [], md: [], idx: [], lv: [] };
             rows.push(row); if (cd) seenCode.set(cd, row);
           }
@@ -3763,11 +3763,11 @@ async function exportProducts(pog, fixtures) {
     for (const r of rows) if (!r.team) { const c = byCat.get(r.cat); if (c && c.size === 1) { r.team = [...c][0]; guessN++; } }
     const dupN = rows.filter(r => r.pages.length > 1).length, noMid = rows.filter(r => !r.team).length;
     const j = a => a.length > 1 ? a.join(', ') : (a[0] ?? '');
-    const head = ['매대', '제품코드', '제품명', '팀구분', '대분류', '중분류', '매대명', '판매가', '매대고유번호', '제품규격', '위치'];
-    const body = rows.map(r => [j(r.pages), r.cd, r.name, r.team, r.big, r.mid, j(r.md), r.price, j(r.idx), r.size, j(r.lv)]);
+    const head = ['매대', '제품코드', '제품명', '팀구분', '대분류', '중분류', '소분류', '매대명', '판매가', '팩킹', '매대고유번호', '제품규격', '위치'];
+    const body = rows.map(r => [j(r.pages), r.cd, r.name, r.team, r.big, r.mid, r.small, j(r.md), r.price, r.pack, j(r.idx), r.size, j(r.lv)]);
     const ws = X.utils.aoa_to_sheet([head, ...body]);
-    ws['!cols'] = [6, 11, 40, 12, 12, 12, 24, 9, 13, 14, 6].map(wch => ({ wch }));
-    body.forEach((_, i) => ['B', 'I'].forEach(c => { const k = c + (i + 2); if (ws[k]) ws[k].t = 's'; })); // 제품코드·고유번호는 글자로 (앞의 0이 안 빠지게)
+    ws['!cols'] = [6, 11, 40, 12, 12, 12, 12, 24, 9, 7, 13, 14, 6].map(wch => ({ wch }));
+    body.forEach((_, i) => ['B', 'K'].forEach(c => { const k = c + (i + 2); if (ws[k]) ws[k].t = 's'; })); // 제품코드·고유번호는 글자로 (앞의 0이 안 빠지게)
     const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, ws, '제품리스트');
     X.writeFile(wb, fileName(pog, '제품리스트', 'xlsx'));
