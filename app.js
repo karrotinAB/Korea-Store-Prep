@@ -3735,7 +3735,7 @@ async function exportProducts(pog, fixtures) {
     };
     const pages = composeFx([...fixtures].sort((a, b) => a.order - b.order));
     // 열 (사용자 양식 20261218): 매대(페이지) · 제품코드 · 제품명 · 팀구분 · 대분류 · 중분류 · 매대명 · 판매가 · 매대고유번호 · 제품규격 · 위치(단 번호)
-    // 재고·팩킹·주문여부·소분류는 데이터가 없어서 뺌 (사용자). 같은 제품코드는 한 줄로, 매대·매대명·고유번호·위치는 '3, 7'처럼 모두
+    // 재고·월평균판매·월평균마진·주문여부는 IT실 양식에서 넣지 말라고 한 칸이라 열도 없음 (사용자). 같은 제품코드는 한 줄로, 매대·매대명·고유번호·위치는 '3, 7'처럼 모두
     const noNum = v => String(v || '').replace(/^\d+\s+/, '').trim(); // '03 개인소품' → 개인소품
     const rows = [], seenCode = new Map(), addU = (arr, v) => { if (v !== '' && v != null && !arr.includes(v)) arr.push(v); };
     pages.forEach((pg, i) => {
