@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218c';
+const APP_VER = '20261218d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3230,6 +3230,26 @@ function openTeamMgrs() {
    결과(북마크와 같은 JSON 양식)를 하나로 합쳐 아래 붙여넣기 칸(ta)에 넣음. 아이디·비밀번호·key는 코드·Firebase에 저장하지 않음 (그 PC 브라우저에만, 고를 때만).
    우리 사이트(github.io)에서 부르려면 POG 사이트가 CORS를 허용해야 함 → 막히면 안내 */
 const POG_API = 'https://pog.artbox.kr/md_scraping.aspx';
+/* IT실 데이터는 회색 매대 몸통(bodies·md-body 판·bays)이 선반·제품과 다른 기준 좌표로 옴 (사용자: 대구신매점 910155 — 몸통이 오른쪽 50·아래 190 어긋나
+   맨 윗단 제품 9개가 '몸통 밖'으로 버려졌음). 북마크 데이터는 몸통 왼쪽 = 선반 왼쪽, 몸통 아래 = 맨 아래 선반 아래. 그래서 몸통 전체를 옮겨 왼쪽 끝·아래 끝을 선반에 맞춤.
+   옮긴 뒤 몸통에 걸치는 제품이 줄어들면 옮기지 않음 */
+function fixApiFrame(f) {
+  const src = f.src || {}, props = (f.props || []).filter(p => p.w > 0), items = f.items || [];
+  const isBody = p => /^md-body/.test(p.id || '');
+  const bodies = (f.panels || []).filter(p => isBody(p) && p.w > 0 && p.h > 0).map(p => ({ x: p.x, y: p.y, w: p.w, h: p.h }));
+  const bs = bodies.length ? bodies : (src.bodies || []).filter(b => b.w > 0 && b.h > 0).map(b => ({ x: b.left, y: b.top, w: b.w, h: b.h }));
+  if (src.frameFixed || !props.length || !bs.length) return f;
+  const dx = Math.min(...props.map(p => p.x)) - Math.min(...bs.map(b => b.x));
+  const dy = Math.max(...props.map(p => p.y + (p.h || 0))) - Math.max(...bs.map(b => b.y + b.h));
+  if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return f;
+  const hits = (ox, oy) => items.filter(o => bs.some(b => o.x < b.x + ox + b.w + 2 && o.x + (o.w || 0) > b.x + ox - 2 && o.y < b.y + oy + b.h + 2 && o.y + (o.h || 0) > b.y + oy - 2)).length;
+  if (hits(dx, dy) < hits(0, 0)) return f;
+  return { ...f,
+    panels: (f.panels || []).map(p => isBody(p) ? { ...p, x: p.x + dx, y: p.y + dy } : p),
+    src: { ...src, frameFixed: { dx, dy },
+      bodies: (src.bodies || []).map(b => ({ ...b, left: b.left + dx, top: b.top + dy })),
+      bays: (src.bays || []).map(b => b.left == null ? b : { ...b, left: b.left + dx, top: b.top + dy }) } };
+}
 function apiBox(ta) {
   const LS = 'pogApi';
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(LS) || '{}'); } catch {}
@@ -3255,7 +3275,7 @@ function apiBox(ta) {
       if (!r.ok) throw new Error(`HTTP ${r.status} ${text.slice(0, 60)}`);
       let d; try { d = JSON.parse(text); } catch { throw new Error(text.replace(/\s+/g, ' ').slice(0, 80) || '빈 응답'); }
       if (!d || d.source !== 'pog.artbox.kr' || !Array.isArray(d.fixtures)) throw new Error(String(d?.message || d?.error || 'POG 데이터가 아님').slice(0, 80));
-      return d;
+      return { ...d, fixtures: d.fixtures.map(fixApiFrame) }; // 몸통 좌표를 선반·제품 기준으로 (fixApiFrame)
     };
     const worker = async () => {
       while (i < list.length && !blocked) {
