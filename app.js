@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218j';
+const APP_VER = '20261218k';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3433,7 +3433,9 @@ function splitOutside(items, props, panels = [], src = null) {
   };
   // 회색 판(POG 사이트 매대 몸통·배경판)이 있으면 제품 가운데가 판 안에 있는 것만 매대 안 (사용자: 회색 매대 안에 있는 제품만)
   const boards = panels.filter(p => p.w >= 40 && (p.h || 0) >= 40);
-  const onBoard = o => { const cx = o.x + (o.w || 0) / 2, cy = o.y + (o.h || 0) / 2; return boards.some(p => cx >= p.x - 5 && cx <= p.x + p.w + 5 && cy >= p.y - 5 && cy <= p.y + p.h + 5); };
+  // 줄줄 매대는 제품이 몸통 아래로 늘어져서 가운데가 판 밖이어도 판에 걸쳐 있으면 매대 안 (사용자: 광주충장NC점 사입랜덤6 맨 아래 레고 드래곤 — 가운데가 판 아래 8px 밖이라 버려졌음)
+  const onBoard = o => { const cx = o.x + (o.w || 0) / 2, cy = o.y + (o.h || 0) / 2; return boards.some(p => (cx >= p.x - 5 && cx <= p.x + p.w + 5 && cy >= p.y - 5 && cy <= p.y + p.h + 5)
+    || (jj && cx >= p.x - 5 && cx <= p.x + p.w + 5 && o.y < p.y + p.h && o.y + (o.h || 0) > p.y)); };
   const useBoard = boards.length && items.filter(onBoard).length >= items.length * 0.5; // 판이 매대 일부만 덮는 경우(작은 판)는 예전 방식
   const out = o => useBoard ? !onBoard(o) : (o.x + (o.w || 0) < left || o.x > right || offV(o));
   const outside = items.filter(out);
