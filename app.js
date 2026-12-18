@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261218b';
+const APP_VER = '20261218c';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3645,7 +3645,11 @@ $('#vw-nobc').onclick = () => exportNoBarcode(state.viewer.pog, state.viewer.fix
 function cutVisible(f) {
   const bcut = (f.blocks || []).filter(b => b.cut);
   if (!okCut(f.cut) && !bcut.length) return f;
-  const T = withBlocks(f), c = okCut(f.cut) ? f.cut : null, inR = (o, r) => { const cx = o.x + o.w / 2, cy = o.y + (o.h || 0) / 2; return cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1; };
+  // 보이는 제품은 넣기 (사용자: 대구신매점 생활잡화 — 그림에 보이는 제품이 제품리스트에서 빠짐). 예전: 제품 가운데 점이 네모 밖이면 뺌 → 이제 제품의 20% 넘게가 네모 안에 보이면 넣음
+  const T = withBlocks(f), c = okCut(f.cut) ? f.cut : null, inR = (o, r) => { const w = +o.w || 0, h = +o.h || 0;
+    if (w <= 0 || h <= 0) { const cx = o.x + w / 2, cy = o.y + h / 2; return cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1; }
+    const ow = Math.min(o.x + w, r.x1) - Math.max(o.x, r.x0), oh = Math.min(o.y + h, r.y1) - Math.max(o.y, r.y0);
+    return ow > 0 && oh > 0 && (ow * oh) / (w * h) > 0.2; };
   const rOf = new Map(bcut.map(b => { const bb = blockBox(f, b.id); if (!bb) return [b.id, null]; const W = bb.x1 - bb.x0, H = bb.y1 - bb.y0; return [b.id, { x0: bb.x0 + W * b.cut.l, y0: bb.y0 + H * b.cut.t, x1: bb.x0 + W * b.cut.r, y1: bb.y0 + H * b.cut.b }]; }));
   const keep = new Set(T.items.filter(o => o._b && o._b !== BASE ? (!rOf.get(o._b) || inR(o, rOf.get(o._b))) : (!c || inR(o, c))).map(o => String(o.id)));
   return { ...f, items: (f.items || []).filter(o => keep.has(String(o.id))) };
@@ -3690,12 +3694,14 @@ async function exportProducts(pog, fixtures) {
       return p.length >= 4 && p.slice(-3).every(s => /^\d+(\.\d+)?$/.test(s)) ? [p.slice(0, -3).join('_'), p.slice(-3).join('×')] : [g || '', ''];
     };
     const pages = composeFx([...fixtures].sort((a, b) => a.order - b.order));
-    const body = [], seenCode = new Map(); // 같은 제품코드가 여러 번 진열돼도 한 줄만 (사용자). 페이지 칸에 나온 페이지를 모두 '3, 7'로
+    const body = [], seenCode = new Map(), cutOut = []; // cutOut = 잘라 낸 부분이라 뺀 제품 (엑셀 두 번째 시트로 확인) // 같은 제품코드가 여러 번 진열돼도 한 줄만 (사용자). 페이지 칸에 나온 페이지를 모두 '3, 7'로
     pages.forEach((pg, i) => {
       const no = i + 2; // 1번은 표지 (PDF 페이지 번호와 같게)
       for (const f of pg._parts || [pg]) { // 붙인 페이지는 매대마다 따로 계산
         if (!(f.items || []).length) continue;
-        for (const r of productRows(cutVisible(f))) { // 매대 자르기로 잘라 낸(안 보이는) 제품은 뺌 (사용자)
+        const vis = cutVisible(f), visIds = new Set((vis.items || []).map(o => String(o.id)));
+        (f.items || []).filter(o => !visIds.has(String(o.id))).forEach(o => cutOut.push([code8(String(o.code || o.data?.item || '').trim()), o.name || '', no, displayName(f), '매대 자르기로 잘라 낸 부분 (그림에서 안 보임)']));
+        for (const r of productRows(vis)) { // 매대 자르기로 잘라 낸(안 보이는) 제품은 뺌 (사용자)
           const it = r.it, [cat, size] = grp(it.group || it.data?.groupname), cd = code8(String(it.code || it.data?.item || '').trim());
           if (cd && seenCode.has(cd)) { const row = seenCode.get(cd); if (!row._pages.includes(no)) row._pages.push(no); continue; }
           body.push([body.length + 1, no, displayName(f), r.lv ? r.lv + '단' : '', r.order, // 맨 앞 = 순번 (칸·선반/걸이 열은 뺌 · 사용자)
@@ -3747,8 +3753,12 @@ async function exportProducts(pog, fixtures) {
     ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: info.length, c: 0 }, e: { r: info.length + body.length, c: head.length - 1 } }) };
     const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, ws, '제품리스트');
+    // 뺀 제품 (사용자: 리스트에 없는 코드를 확인할 수 있게) — 매대 자르기로 잘라 낸 부분의 제품. 리스트에 이미 있는 코드는 뺌
+    const listed = new Set(body.map(r => r[2]).filter(Boolean)), outRows = cutOut.filter(r => !r[0] || !listed.has(r[0]));
+    if (outRows.length) { const ws2 = X.utils.aoa_to_sheet([['코드번호', '제품명', '페이지', '매대명', '뺀 이유'], ...outRows]); ws2['!cols'] = [11, 40, 7, 24, 36].map(wch => ({ wch }));
+      outRows.forEach((_, i) => { const k = 'A' + (i + 2); if (ws2[k]) ws2[k].t = 's'; }); X.utils.book_append_sheet(wb, ws2, '뺀 제품'); }
     X.writeFile(wb, fileName(pog, '제품리스트', 'xlsx'));
-    toast(`엑셀을 저장했어요 · 제품 ${body.length}개` + (dupN ? ` · 여러 페이지에 있는 제품 ${dupN}개는 한 줄로 합쳤어요` : '') + (guessN ? ` · 팀구분이 빈 제품 ${guessN}개는 같은 분류 제품이 모두 같은 팀이라 그 팀으로 채웠어요` : '') + (noMid ? ` · 팀을 알 수 없는 제품 ${noMid}개는 빈칸이에요` : ''));
+    toast(`엑셀을 저장했어요 · 제품 ${body.length}개` + (dupN ? ` · 여러 페이지에 있는 제품 ${dupN}개는 한 줄로 합쳤어요` : '') + (guessN ? ` · 팀구분이 빈 제품 ${guessN}개는 같은 분류 제품이 모두 같은 팀이라 그 팀으로 채웠어요` : '') + (noMid ? ` · 팀을 알 수 없는 제품 ${noMid}개는 빈칸이에요` : '') + (outRows.length ? ` · 잘라 낸 부분의 제품 ${outRows.length}개는 빼고 '뺀 제품' 시트에 적었어요` : ''));
   } catch (e) { toast(e.message); }
 }
 $('#ed-products').onclick = () => { if (state.currentPog?.status !== 'final') { alert('제품리스트 엑셀은 최종 POG 내보내기를 한 뒤에 받을 수 있어요.'); return; } exportProducts(state.currentPog, [...state.fixtures.values()]); };
