@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261221e';
+const APP_VER = '20261221f';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -5087,7 +5087,7 @@ function renderDwStage() {
   const order = dw.seqMode ? dw.seqDraft : dw.seq;
   const seq = seqOn && dw.seqMode ? { order: order || [], only: teamSel?.mine, onToggle: dw.seqMode ? g => toggleSeq(g) : null } : null;
   if (teamSel) legend.append(h('span', { class: 'dw-team-bar' }, ` · 팀 '${teamSel.team}' 매대 ${teamSel.mine.size}개만 진하게 (다른 팀은 흐리게)`));
-  if (seq && dw.seqMode) legend.append(h('span', { class: 'dw-seq-bar' }, ` · 🔢 ${dw.team ? dw.team + ' 팀 ' : ''}번호 매기는 중: 매대를 누르는 순서대로 1, 2, 3… 번호가 있는 매대를 누르면 고르고 방향키(← ↑ 앞 · → ↓ 뒤, Shift = 10칸)로 번호를 옮겨요. 한 번 더 누르거나 Enter = 번호 넣기, Delete = 빼기. `,
+  if (seq && dw.seqMode) legend.append(h('span', { class: 'dw-seq-bar' }, ` · 🔢 ${dw.team ? dw.team + ' 팀 ' : ''}번호 매기는 중: 매대를 누르는 순서대로 1, 2, 3… 번호가 있는 매대를 누르면 고르고 방향키(← ↑ 앞 번호 · → ↓ 뒤 번호 매대로, Shift = 10칸)로 고르기를 옮겨요. Enter 또는 한 번 더 누르기 = 번호 고치기, Delete = 빼기. `,
     (() => { const sd = h('select', { id: 'dw-seqdir', class: 'nb-sel', title: '번호를 매길 방향 (사용자: 아래에서 위로도)' }, h('option', { value: 'down' }, '위 → 아래'), h('option', { value: 'up' }, '아래 → 위'), h('option', { value: 'wall' }, '벽(ENT부터 ↺) → A-1 모듈'), h('option', { value: 'wallcw' }, '벽(ENT부터 ↻) → A-1 모듈'));
       try { sd.value = localStorage.getItem('seqDir') || 'down'; } catch { } sd.onchange = () => { try { localStorage.setItem('seqDir', sd.value); } catch { } }; return sd; })(), ' ',
     h('button', { class: 'btn small', title: 'A-1 모듈부터 모듈 번호 순서로(모듈 안은 위에서 아래, 왼쪽에서 오른쪽), 그다음 벽매대 등 나머지를 위에서 아래로 번호를 한 번에 매겨요', onclick: () => autoSeqByPos(v) }, '📐 도면 순서로 자동'), ' ',
@@ -5331,11 +5331,11 @@ function paintSeq() {
     else if (b) el.removeChild(b);
   });
   const si = dw.seqSel ? o.indexOf(dw.seqSel) : -1, sg = si >= 0 ? (curVersion()?.groups || []).find(g => g.id === dw.seqSel) : null;
-  const c = $('#dw-seq-n'); if (c) c.textContent = `지금 ${o.length}개${seqDirty() ? ' · 저장 안 됨' : ' · 저장됨'}${sg ? ` · 고른 매대 '${sg.ko}' ${si + 1}번 (방향키로 옮기기)` : ''}`;
+  const c = $('#dw-seq-n'); if (c) c.textContent = `지금 ${o.length}개${seqDirty() ? ' · 저장 안 됨' : ' · 저장됨'}${sg ? ` · 고른 매대 '${sg.ko}' ${si + 1}번 (방향키 = 다른 매대 고르기 · Enter = 번호 고치기)` : ''}`;
   const sv = $('#dw-seq-save'); if (sv) sv.disabled = !seqDirty();
 }
 // 번호 없는 매대 = 맨 뒤 번호로. 번호 있는 매대 = 새 번호로 옮기기 (0이나 빈칸 = 빼기) · 사용자: 자동으로 매긴 뒤 안 맞는 것만 고치기
-// 방향키 (사용자: 매대마다 눌러서 번호 바꾸기 대신): 번호 있는 매대를 한 번 누르면 고름 → ← ↑ = 앞 번호로, → ↓ = 뒤 번호로 (한 칸씩, 다른 매대는 밀림)
+// 방향키 (사용자): 번호 있는 매대를 한 번 누르면 고름 → ← ↑ = 앞 번호 매대 고르기, → ↓ = 뒤 번호 매대 고르기 (번호는 안 바뀜, 20261221f)
 // 고른 매대를 한 번 더 누르거나 Enter = 번호 직접 넣기, Delete = 번호 빼기, Esc = 고르기 끝
 function toggleSeq(g) {
   const o = dw.seqDraft ||= [], i = o.indexOf(g.id);
@@ -5359,7 +5359,7 @@ document.addEventListener('keydown', e => {
   if (d) {
     e.preventDefault();
     const j = Math.max(0, Math.min(o.length - 1, i + d * (e.shiftKey ? 10 : 1)));
-    if (j !== i) { o.splice(i, 1); o.splice(j, 0, dw.seqSel); paintSeq(); }
+    if (j !== i) { dw.seqSel = o[j]; paintSeq(); $$('#dw-stage .dw-seq').find(x => x.dataset.gid === o[j])?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } // 방향키 = 고르기만 옮김 (번호는 그대로, 사용자)
   } else if (k === 'Enter') { e.preventDefault(); const g = (curVersion()?.groups || []).find(x => x.id === dw.seqSel); if (g) seqAsk(g); }
   else if (k === 'Delete') { e.preventDefault(); o.splice(i, 1); dw.seqSel = null; paintSeq(); }
   else if (k === 'Escape') { dw.seqSel = null; paintSeq(); }
