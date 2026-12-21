@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261221a';
+const APP_VER = '20261221b';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3371,7 +3371,10 @@ function clusterX(objs) {
   return out;
 }
 function splitBays(items, props, expected, panels = []) {
-  const base = [...props, ...panels.filter(p => p.w >= 40).map(p => ({ ...p, _body: /^md-body/.test(p.id || '') }))].filter(o => o.w > 0);
+  let base = [...props, ...panels.filter(p => p.w >= 40).map(p => ({ ...p, _body: /^md-body/.test(p.id || '') }))].filter(o => o.w > 0);
+  // 회색 매대 몸통(md-body)이 있으면 칸 = 몸통. 몸통에 걸친 집기는 칸 나누기에 안 씀 (사용자: 광주충장NC점 디문-미피 — 1번 칸 맨 위 파이프가 옆 칸으로 50px 넘어가서 옆 칸 제품이 1번 페이지로 들어가고 숨겨졌음)
+  const bodies = base.filter(o => o._body);
+  if (bodies.length) base = base.filter(o => o._body || !bodies.some(b => Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 1));
   let bays = clusterX(base);
   // 집기로 못 나누면 제품 위치로 (칸 사이가 40px 이상 비어 있을 때만)
   if (bays.length < 2 && expected > 1 && items.length) {
