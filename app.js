@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261221d';
+const APP_VER = '20261221e';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3417,6 +3417,7 @@ function splitBays(items, props, expected, panels = [], src = null) {
    위아래는 보지 않는다: 파이프에 거는 제품은 집기보다 한참 아래로 내려오고, 쌓아 진열하면 위로 올라감.
    (처음엔 아래쪽도 봤는데, 실제 거는화일 매대에서 24개 중 14개를 잘못 뺐음)
    배경판(panels, 예: 옆의 회색 판)도 매대로 본다. 집기가 없거나 전부 밖으로 판정되면 그대로 둔다. */
+const HANG_BELOW = 30; // 회색 몸통 아래 끝에서 이만큼 안에서 시작하는 제품(가로 가운데가 몸통 안)은 매대 안
 function splitOutside(items, props, panels = [], src = null) {
   // POG 사이트 회색 매대 몸통(md-body…)에 조금이라도 걸친 제품만 매대 안 (사용자: 회색 영역에 걸쳐진 제품만, 매대 밖 제품은 가져오지 않음).
   // 줄줄 매대(제품이 몸통 아래로 늘어짐)는 예전 방식
@@ -3424,7 +3425,8 @@ function splitOutside(items, props, panels = [], src = null) {
   let bodies = panels.filter(p => /^md-body/.test(p.id || '') && p.w > 0 && p.h > 0);
   if (!bodies.length && src?.bodies?.length) bodies = src.bodies.filter(b => b.w > 0 && b.h > 0).map(b => ({ x: b.left, y: b.top, w: b.w, h: b.h }));
   if (!jj && bodies.length && items.length) {
-    const hit = o => bodies.some(b => o.x < b.x + b.w + 2 && o.x + (o.w || 0) > b.x - 2 && o.y < b.y + b.h + 2 && o.y + (o.h || 0) > b.y - 2);
+    const hit = o => bodies.some(b => (o.x < b.x + b.w + 2 && o.x + (o.w || 0) > b.x - 2 && o.y < b.y + b.h + 2 && o.y + (o.h || 0) > b.y - 2)
+      || (o.x + (o.w || 0) / 2 >= b.x && o.x + (o.w || 0) / 2 <= b.x + b.w && o.y >= b.y + b.h && o.y <= b.y + b.h + HANG_BELOW)); // 몸통 바로 아래(30 안)에 매달린 제품도 매대 안 (사용자: 맨 아래 세로로 걸쳐진 제품)
     const inside = items.filter(hit);
     if (inside.length) return { inside, outside: items.filter(o => !hit(o)) };
   }
