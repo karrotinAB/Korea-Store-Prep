@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261221f';
+const APP_VER = '20261221g';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -5087,7 +5087,7 @@ function renderDwStage() {
   const order = dw.seqMode ? dw.seqDraft : dw.seq;
   const seq = seqOn && dw.seqMode ? { order: order || [], only: teamSel?.mine, onToggle: dw.seqMode ? g => toggleSeq(g) : null } : null;
   if (teamSel) legend.append(h('span', { class: 'dw-team-bar' }, ` · 팀 '${teamSel.team}' 매대 ${teamSel.mine.size}개만 진하게 (다른 팀은 흐리게)`));
-  if (seq && dw.seqMode) legend.append(h('span', { class: 'dw-seq-bar' }, ` · 🔢 ${dw.team ? dw.team + ' 팀 ' : ''}번호 매기는 중: 매대를 누르는 순서대로 1, 2, 3… 번호가 있는 매대를 누르면 고르고 방향키(← ↑ 앞 번호 · → ↓ 뒤 번호 매대로, Shift = 10칸)로 고르기를 옮겨요. Enter 또는 한 번 더 누르기 = 번호 고치기, Delete = 빼기. `,
+  if (seq && dw.seqMode) legend.append(h('span', { class: 'dw-seq-bar' }, ` · 🔢 ${dw.team ? dw.team + ' 팀 ' : ''}번호 매기는 중: 매대를 누르는 순서대로 1, 2, 3… 번호가 있는 매대를 누르면 고르고 방향키(↑ ↓ ← →)로 도면 위 옆 매대로 옮겨 가요. Enter 또는 한 번 더 누르기 = 번호 고치기, Delete = 빼기. `,
     (() => { const sd = h('select', { id: 'dw-seqdir', class: 'nb-sel', title: '번호를 매길 방향 (사용자: 아래에서 위로도)' }, h('option', { value: 'down' }, '위 → 아래'), h('option', { value: 'up' }, '아래 → 위'), h('option', { value: 'wall' }, '벽(ENT부터 ↺) → A-1 모듈'), h('option', { value: 'wallcw' }, '벽(ENT부터 ↻) → A-1 모듈'));
       try { sd.value = localStorage.getItem('seqDir') || 'down'; } catch { } sd.onchange = () => { try { localStorage.setItem('seqDir', sd.value); } catch { } }; return sd; })(), ' ',
     h('button', { class: 'btn small', title: 'A-1 모듈부터 모듈 번호 순서로(모듈 안은 위에서 아래, 왼쪽에서 오른쪽), 그다음 벽매대 등 나머지를 위에서 아래로 번호를 한 번에 매겨요', onclick: () => autoSeqByPos(v) }, '📐 도면 순서로 자동'), ' ',
@@ -5325,17 +5325,17 @@ function paintSeq() {
   $$('#dw-stage .dw-seq').forEach(el => {
     const n = o.indexOf(el.dataset.gid) + 1;
     el.classList.toggle('on', !!n);
-    el.classList.toggle('sel', !!n && el.dataset.gid === dw.seqSel);
+    el.classList.toggle('sel', el.dataset.gid === dw.seqSel);
     let b = el.querySelector('.dw-seq-n');
     if (n) { if (!b) el.append(b = h('b', { class: 'dw-seq-n' })); b.textContent = n; }
     else if (b) el.removeChild(b);
   });
-  const si = dw.seqSel ? o.indexOf(dw.seqSel) : -1, sg = si >= 0 ? (curVersion()?.groups || []).find(g => g.id === dw.seqSel) : null;
-  const c = $('#dw-seq-n'); if (c) c.textContent = `지금 ${o.length}개${seqDirty() ? ' · 저장 안 됨' : ' · 저장됨'}${sg ? ` · 고른 매대 '${sg.ko}' ${si + 1}번 (방향키 = 다른 매대 고르기 · Enter = 번호 고치기)` : ''}`;
+  const si = dw.seqSel ? o.indexOf(dw.seqSel) : -1, sg = dw.seqSel ? (curVersion()?.groups || []).find(g => g.id === dw.seqSel) : null;
+  const c = $('#dw-seq-n'); if (c) c.textContent = `지금 ${o.length}개${seqDirty() ? ' · 저장 안 됨' : ' · 저장됨'}${sg ? ` · 고른 매대 '${sg.ko}' ${si >= 0 ? si + 1 + '번' : '번호 없음'} (방향키 = 옆 매대로 · Enter = 번호 고치기)` : ''}`;
   const sv = $('#dw-seq-save'); if (sv) sv.disabled = !seqDirty();
 }
 // 번호 없는 매대 = 맨 뒤 번호로. 번호 있는 매대 = 새 번호로 옮기기 (0이나 빈칸 = 빼기) · 사용자: 자동으로 매긴 뒤 안 맞는 것만 고치기
-// 방향키 (사용자): 번호 있는 매대를 한 번 누르면 고름 → ← ↑ = 앞 번호 매대 고르기, → ↓ = 뒤 번호 매대 고르기 (번호는 안 바뀜, 20261221f)
+// 방향키 (사용자): 번호 있는 매대를 한 번 누르면 고름 → 방향키 = 도면 위 옆 매대 고르기 (번호는 안 바뀜, seqNeighbor)
 // 고른 매대를 한 번 더 누르거나 Enter = 번호 직접 넣기, Delete = 번호 빼기, Esc = 고르기 끝
 function toggleSeq(g) {
   const o = dw.seqDraft ||= [], i = o.indexOf(g.id);
@@ -5344,24 +5344,38 @@ function toggleSeq(g) {
   seqAsk(g);
 }
 function seqAsk(g) {
-  const o = dw.seqDraft ||= [], i = o.indexOf(g.id); if (i < 0) return;
-  const a = prompt(`'${g.ko}' · 지금 ${i + 1}번\n바꿀 번호를 넣으세요 (1 ~ ${o.length}). 번호를 빼려면 0 또는 비우고 확인`, String(i + 1));
+  const o = dw.seqDraft ||= [], i = o.indexOf(g.id); // 번호 없는 매대도 (방향키로 고른 것)
+  const a = prompt(i >= 0 ? `'${g.ko}' · 지금 ${i + 1}번\n바꿀 번호를 넣으세요 (1 ~ ${o.length}). 번호를 빼려면 0 또는 비우고 확인` : `'${g.ko}' · 번호 없음\n넣을 번호를 넣으세요 (1 ~ ${o.length + 1})`, String(i >= 0 ? i + 1 : o.length + 1));
   if (a === null) return;
   const n = parseInt(a, 10);
-  o.splice(i, 1);
-  if (n > 0) o.splice(Math.min(n, o.length + 1) - 1, 0, g.id); else dw.seqSel = null;
+  if (i >= 0) o.splice(i, 1);
+  if (n > 0) o.splice(Math.min(n, o.length + 1) - 1, 0, g.id);
   paintSeq();
+}
+// 방향키 = 도면 위 옆 매대로 고르기만 옮김 (사용자: 번호 순서가 아니라 도면에서 위·아래·왼쪽·오른쪽 매대, 번호는 안 바뀜, 번호 없는 매대도 고름)
+function seqNeighbor(gid, dx, dy) {
+  const els = $$('#dw-stage .dw-seq'), cur = els.find(x => x.dataset.gid === gid); if (!cur) return null;
+  const c = r => [r.left + r.width / 2, r.top + r.height / 2], r0 = cur.getBoundingClientRect(), [x0, y0] = c(r0);
+  let best = null, bs = Infinity;
+  for (const el of els) { if (el === cur) continue;
+    const r = el.getBoundingClientRect(), [x, y] = c(r), along = (x - x0) * dx + (y - y0) * dy, perp = Math.abs(dx ? y - y0 : x - x0);
+    // 그 방향으로 넘어간 매대만 (겹치는 것은 가운데가 앞으로 나간 것), 옆으로 벗어날수록 멀게
+    const gap = dx ? (dx > 0 ? r.left - r0.right : r0.left - r.right) : (dy > 0 ? r.top - r0.bottom : r0.top - r.bottom);
+    if (along <= 1 || gap < -Math.min(dx ? r0.width : r0.height, dx ? r.width : r.height) / 2) continue;
+    const sc = Math.max(gap, 0) + along * 0.3 + perp * 2; if (sc < bs) { bs = sc; best = el; }
+  }
+  return best;
 }
 document.addEventListener('keydown', e => {
   if (!dw.seqMode || !dw.seqSel || typingEl() || document.activeElement?.tagName === 'SELECT' || $('#modal-root')?.children.length || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !$('#dw-stage')?.offsetParent) return;
-  const o = dw.seqDraft || [], i = o.indexOf(dw.seqSel); if (i < 0) { dw.seqSel = null; return; }
-  const k = e.key, d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[k];
+  const o = dw.seqDraft ||= [], i = o.indexOf(dw.seqSel);
+  const k = e.key, d = { ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1] }[k];
   if (d) {
     e.preventDefault();
-    const j = Math.max(0, Math.min(o.length - 1, i + d * (e.shiftKey ? 10 : 1)));
-    if (j !== i) { dw.seqSel = o[j]; paintSeq(); $$('#dw-stage .dw-seq').find(x => x.dataset.gid === o[j])?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } // 방향키 = 고르기만 옮김 (번호는 그대로, 사용자)
+    const el = seqNeighbor(dw.seqSel, d[0], d[1]);
+    if (el) { dw.seqSel = el.dataset.gid; paintSeq(); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   } else if (k === 'Enter') { e.preventDefault(); const g = (curVersion()?.groups || []).find(x => x.id === dw.seqSel); if (g) seqAsk(g); }
-  else if (k === 'Delete') { e.preventDefault(); o.splice(i, 1); dw.seqSel = null; paintSeq(); }
+  else if (k === 'Delete') { e.preventDefault(); if (i >= 0) { o.splice(i, 1); paintSeq(); } }
   else if (k === 'Escape') { dw.seqSel = null; paintSeq(); }
 });
 // 도면 순서로 자동 번호 (사용자): 도면의 매대(파란 칸)를 위에서 아래로 줄을 나눠, 같은 줄은 왼쪽에서 오른쪽으로 1, 2, 3…
