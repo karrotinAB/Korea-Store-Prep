@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261221c';
+const APP_VER = '20261221d';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3373,10 +3373,12 @@ function clusterX(objs) {
 function splitBays(items, props, expected, panels = [], src = null) {
   let base = [...props, ...panels.filter(p => p.w >= 40).map(p => ({ ...p, _body: /^md-body/.test(p.id || '') }))].filter(o => o.w > 0);
   // 회색 몸통 판이 없으면 POG 사이트 칸 크기(src.bays = 매대 사이 빨간 선)를 몸통처럼 씀 (사용자: 매대 사이즈 기준)
-  if (!base.some(o => o._body)) (src?.bays || []).filter(b => b.left != null && b.w > 0).forEach(b => base.push({ x: b.left, y: b.top, w: b.w, h: b.h, _body: true }));
+  if (!base.some(o => o._body)) (src?.bays || []).filter(b => b.left != null && b.w > 0).forEach(b => base.push({ x: b.left, y: b.top, w: b.w, h: b.h, _body: true, _bay: true }));
   // 회색 매대 몸통(md-body)이 있으면 칸 = 몸통. 몸통에 걸친 집기는 칸 나누기에 안 씀 (사용자: 광주충장NC점 디문-미피 — 1번 칸 맨 위 파이프가 옆 칸으로 50px 넘어가서 옆 칸 제품이 1번 페이지로 들어가고 숨겨졌음)
+  const basic = String(src?.mdtype || '').toUpperCase() === 'A'; // 몸통 기준 칸·넘친 파이프 자르기는 A 기본형 매대만 (사용자: 줄줄이·타공은 예전 그대로)
+  if (!basic) base = base.filter(o => !o._bay);
   const bodies = base.filter(o => o._body);
-  if (bodies.length) base = base.filter(o => o._body || !bodies.some(b => Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 1));
+  if (basic && bodies.length) base = base.filter(o => o._body || !bodies.some(b => Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 1));
   let bays = clusterX(base);
   // 집기로 못 나누면 제품 위치로 (칸 사이가 40px 이상 비어 있을 때만)
   if (bays.length < 2 && expected > 1 && items.length) {
@@ -3502,7 +3504,7 @@ function pagesFromGrab(f, i) {
   // 제품이 하나도 없는 칸은 페이지를 만들지 않음 (사용자)
   const bays = splitBays(inside, f.props || [], f.bayCount ?? null, panels, f.src).filter(b => b.items.length);
   // 칸(매대 사이 빨간 선)을 넘어간 파이프·선반은 그 칸 폭까지만 (사용자: 파이프 길이가 아니라 매대 사이즈 기준으로 그림)
-  if (bays.length > 1) bays.forEach(b => { const [a0, a1] = b.range || []; if (a0 == null) return;
+  if (bays.length > 1 && String(f.src?.mdtype || '').toUpperCase() === 'A') bays.forEach(b => { const [a0, a1] = b.range || []; if (a0 == null) return;
     b.props = b.props.map(p => { const x0 = Math.max(p.x, a0), x1 = Math.min(p.x + p.w, a1); return (x0 > p.x + 2 || x1 < p.x + p.w - 2) && x1 - x0 > 10 ? { ...p, x: x0, w: x1 - x0 } : p; }); });
   const shelf = f.shelfCount ?? 0, pipe = f.pipeCount ?? 0;
   const kinds = (f.props || []).some(p => isPipe(p) || isShelf(p));
