@@ -6,7 +6,7 @@ import {
   writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField, getDocs, getDoc, getCountFromServer, startAfter, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // 지금 브라우저가 쓰는 app.js 버전: 화면 맨 아래 저작권 옆에 보임 (예전 파일을 쓰는지 확인용 · index.html의 ?v=와 같게)
-const APP_VER = '20261221g';
+const APP_VER = '20261229a';
 document.querySelector('.copyright')?.append(` · ver ${APP_VER}`);
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
@@ -3264,7 +3264,7 @@ function fixApiFrame(f) {
   const dy = Math.max(...props.map(p => p.y + (p.h || 0))) - Math.max(...bs.map(b => b.y + b.h));
   if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return f;
   const hits = (ox, oy) => items.filter(o => bs.some(b => o.x < b.x + ox + b.w + 2 && o.x + (o.w || 0) > b.x + ox - 2 && o.y < b.y + oy + b.h + 2 && o.y + (o.h || 0) > b.y + oy - 2)).length;
-  if (hits(dx, dy) < hits(0, 0)) return f;
+  if (hits(dx, dy) <= hits(0, 0)) return f; // 옮겨서 몸통에 걸치는 제품이 늘 때만 (사용자: 대학로점 고데기 드라이기 — 맞는 데이터를 위로 192 옮겨 몸통이 위로 올라감)
   return { ...f,
     panels: (f.panels || []).map(p => isBody(p) ? { ...p, x: p.x + dx, y: p.y + dy } : p),
     src: { ...src, frameFixed: { dx, dy },
